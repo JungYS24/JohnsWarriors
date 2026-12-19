@@ -12,11 +12,34 @@ namespace JohnsWarriors.Infrastructure
         {
             var file=JsonUtility.FromJson<Envelope>(File.ReadAllText(path));
             if(file==null || file.version<=0) throw new InvalidDataException();
-            if(file.version!=3) throw new NotSupportedException("Unsupported save version");
+            if(file.version!=3 && file.version!=4) throw new NotSupportedException("지원하지 않는 저장 버전");
             if(string.IsNullOrEmpty(file.json) || Hash128.Compute(file.json).ToString()!=file.digest)
                 throw new InvalidDataException();
-            var s=JsonUtility.FromJson<SimulationRunner>(file.json);
-            if(s.version!=3 || s.team?.Length!=5 || s.party?.Length!=5 || s.clock==null ||
+            var s=Upgrade(file.json,file.version);
+            return s;
+        }
+
+        public static SimulationRunner Upgrade(string json,int version)
+        {
+            var s=new SimulationRunner();
+            if(version==0) JsonUtility.FromJsonOverwrite(json,s.clock);
+            else {
+                if(version<1 || version>4 || !json.Contains("\"team\"")) throw new InvalidDataException();
+                JsonUtility.FromJsonOverwrite(json,s);
+                if(s.version!=version) throw new InvalidDataException();
+            }
+            if(version<4){
+                s.version=4;
+                s.standing[0]=s.relations.reputation;
+                if(version<3){
+                    s.interactive=true;
+                    s.party=new[]{true,true,true,false,false};
+                    if(s.escortDone || s.escortDue>0 && s.escortDue-s.clock.completed<=6)
+                        s.result=Outcome.Won;
+                    if(version<=1) s.Plan();
+                }
+            }
+            if(s.version!=4 || s.left?.Length!=5 || s.region<0 || s.region>2 || s.enemy?.Length!=2 || s.team?.Length!=5 || s.party?.Length!=5 || s.clock==null ||
                 s.clock.completed<0 || s.clock.speed<0 || s.clock.speed>3 ||
                 s.economy==null || s.economy.cash<0 || s.economy.rations<0 ||
                 s.relations?.affinity?.Length!=25 || s.relations.trust?.Length!=5 ||
@@ -40,7 +63,7 @@ namespace JohnsWarriors.Infrastructure
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string tmp=path+".tmp";
             string json=JsonUtility.ToJson(state);
-            string data=JsonUtility.ToJson(new Envelope{version=3,json=json,digest=Hash128.Compute(json).ToString()});
+            string data=JsonUtility.ToJson(new Envelope{version=4,json=json,digest=Hash128.Compute(json).ToString()});
             using(var stream=new FileStream(tmp,FileMode.Create,FileAccess.Write)){
                 byte[] bytes=System.Text.Encoding.UTF8.GetBytes(data);
                 stream.Write(bytes,0,bytes.Length);

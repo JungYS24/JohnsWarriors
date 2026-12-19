@@ -3,7 +3,7 @@ using UnityEngine;
 using JohnsWarriors.Domain;
 namespace JohnsWarriors.Presentation
 {
-    public class Outpost : MonoBehaviour
+    public partial class Outpost : MonoBehaviour
     {
         public Camera view;
         public Transform[] crew;
@@ -11,14 +11,15 @@ namespace JohnsWarriors.Presentation
         [Min(1)] public float slotSeconds = 30;
         SimulationRunner game = new();
         SimulationClock clock => game.clock;
-        bool smoke;
+        bool smoke, showLedger;
         void Awake()
         {
+            SetupModels();
             game.interactive=true;
             smoke=System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwSmoke");
             for(int i=0;i<crew.Length;i++) crew[i].gameObject.SetActive(smoke || i<game.team.Length);
         }
-        int selected = -1;
+        int selected = -1, confirm=-1;
         int slot=1, tab;
         string notice="";
         Vector2 scroll;
@@ -29,13 +30,13 @@ namespace JohnsWarriors.Presentation
             try {
                 if(write){
                     SaveService.Save(PathForSlot,game);
-                    notice="Saved";
+                    notice="저장 완료";
                 } else {
                     game=SaveService.Load(PathForSlot,out bool recovered);
-                    notice=recovered?"Backup loaded":"Loaded";
-                    selected=-1;
+                    notice=recovered?"백업 복구 완료":"불러오기 완료";
+                    selected=confirm=-1;
                 }
-            } catch(System.Exception e){ notice=e.Message; }
+            } catch(System.Exception e){ notice=e is System.NotSupportedException?"지원하지 않는 저장 버전":"저장 파일 또는 경로를 확인하세요"; }
         }
 
         void Navigate(Vector3 move, float seconds, float zoom)
@@ -53,6 +54,7 @@ namespace JohnsWarriors.Presentation
         void Update()
         {
             game.Advance(Time.deltaTime, slotSeconds);
+            if(ShowBattle()) return;
             if(game.pending.Count==0){
             Navigate(new Vector3(Input.GetAxisRaw("Horizontal"),0,Input.GetAxisRaw("Vertical")),
                 Time.deltaTime, Input.mouseScrollDelta.y);
@@ -63,7 +65,7 @@ namespace JohnsWarriors.Presentation
             for (int i=0;i<crew.Length;i++)
             {
                 var unit = crew[i];
-                if(!smoke) unit.gameObject.SetActive(i<game.team.Length && !game.Away(i));
+                if(!smoke) unit.gameObject.SetActive(i<game.team.Length && !game.left[i] && !game.Away(i));
                 if(!unit.gameObject.activeSelf) continue;
                 if(!smoke){
                     var m=game.team[i];
@@ -88,11 +90,32 @@ namespace JohnsWarriors.Presentation
             }
         }
 
+        void CaptureView(string name)
+        {
+            var target=RenderTexture.GetTemporary(960,540,24);
+            var former=RenderTexture.active;
+            view.targetTexture=target;
+            view.Render();
+            RenderTexture.active=target;
+            var pixels=new Texture2D(960,540,TextureFormat.RGB24,false);
+            pixels.ReadPixels(new Rect(0,0,960,540),0,0);
+            pixels.Apply();
+            var logs=System.IO.Path.GetDirectoryName(UnityEngine.Application.consoleLogPath);
+            if(!string.IsNullOrEmpty(logs))
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(logs,"JW-"+name+".png"),pixels.EncodeToPNG());
+            view.targetTexture=null;
+            RenderTexture.active=former;
+            RenderTexture.ReleaseTemporary(target);
+            Destroy(pixels);
+        }
+
         System.Collections.IEnumerator Start()
         {
             if(System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwCampaign")){
                 game.clock.speed=0;
                 game.queued=true;
+                yield return null;
+                CaptureView("camp");
                 yield return null;
                 bool valid=crew[4].gameObject.activeSelf && !crew[5].gameObject.activeSelf;
                 game.clock.speed=1;
@@ -105,6 +128,14 @@ namespace JohnsWarriors.Presentation
                 game=JsonUtility.FromJson<SimulationRunner>(JsonUtility.ToJson(game));
                 game.clock.speed=1;
                 game.Advance(240,30);
+                valid &= game.InCombat && korean!=null && korean.HasCharacter('전');
+                yield return null;
+                yield return null;
+                CaptureView("battle");
+                yield return null;
+                valid &= staging && beasts[0].gameObject.activeSelf;
+                while(game.InCombat) game.StepRound();
+                game.Advance(0,30);
                 game.clock.speed=0;
                 yield return null;
                 valid &= crew[0].gameObject.activeSelf && game.escortDone && game.economy.cash==943;
@@ -142,32 +173,34 @@ namespace JohnsWarriors.Presentation
             view.targetTexture=null;
             RenderTexture.ReleaseTemporary(target);
             bool ok=controls && clear && !wall.enabled && crew.Length==10 && System.Array.TrueForAll(crew,
-                unit=>unit.GetComponentInChildren<Renderer>().isVisible);
+                unit=>System.Array.Exists(unit.GetComponentsInChildren<Renderer>(),r=>r.enabled && r.isVisible));
             Debug.Log($"JW SMOKE {ok} clear={clear} blocked={!wall.enabled}");
             UnityEngine.Application.Quit(ok?0:1);
         }
 
         void OnGUI()
         {
+            GUI.skin.font=korean;
             GUILayout.BeginArea(new Rect(12,12,760,48),GUI.skin.box);
             GUILayout.BeginHorizontal();
-            GUILayout.Label($"DAY {clock.Day}   S{clock.Slot}   {clock.elapsed:00}s   |   {(game.pauses==Pause.None?clock.speed:0)}x",GUILayout.Width(185));
+            GUILayout.Label($"제 {clock.Day}일   S{clock.Slot}   {clock.elapsed:00}초   |   {((game.pauses & ~Pause.Combat)==Pause.None?clock.speed:0)}x",GUILayout.Width(185));
             for(int i=0;i<=3;i++)
-                if(GUILayout.Button(i==0?"Pause":i+"x",GUILayout.Width(58))) {
+                if(GUILayout.Button(i==0?"일시정지":i+"x",GUILayout.Width(58))) {
                     if(i==0) game.pauses|=Pause.User;
                     else { game.pauses &= ~Pause.User; clock.speed=i; }
                 }
-            if(GUILayout.Button("Save")) Store(true);
-            if(GUILayout.Button("Load")) Store(false);
-            GUILayout.Label(selected<0?"Select crew":$"Crew #{selected+1:00}",GUILayout.Width(100));
+            if(GUILayout.Button("저장")) Store(true);
+            if(GUILayout.Button("불러오기")) Store(false);
+            GUILayout.Label(selected<0?"용병 선택":$"용병 #{selected+1:00}",GUILayout.Width(100));
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
             if(smoke) return;
-            if(GUI.Button(new Rect(460,64,92,26),$"Slot {slot}")){
+            if(GUI.Button(new Rect(460,64,92,26),$"슬롯 {slot}")){
                 slot=slot%3+1;
                 notice="";
             }
             GUI.Label(new Rect(460,94,240,68),notice);
+            if(game.InCombat){ BattlePanel(); return; }
             if(game.pending.Count>0){
                 var d=game.pending[0];
                 GUILayout.BeginArea(new Rect(Screen.width/2-190,Screen.height/2-70,380,140),GUI.skin.box);
@@ -180,60 +213,84 @@ namespace JohnsWarriors.Presentation
                 return;
             }
             var e=game.economy;
-            GUI.Box(new Rect(12,64,440,26),$"Silver {e.cash}   Debt {e.debt}   Meals {e.rations/4f:0.##}   Med {e.medicine}");
+            GUI.Box(new Rect(12,64,440,26),$"실링 {e.cash}   채무 {e.debt}   식량 {e.rations/4f:0.##}   약품 {e.medicine}");
             GUILayout.BeginArea(new Rect(Screen.width-305,70,295,Screen.height-75),GUI.skin.box);
-            tab=GUILayout.Toolbar(tab,new[]{"Camp","Escort","Log"});
+            tab=GUILayout.Toolbar(tab,new[]{"거점","파견","기록"});
             scroll=GUILayout.BeginScrollView(scroll);
             if(tab==1){
                 GUI.enabled=!game.escortDone && game.escortDue==0 && !game.queued;
-                GUILayout.Label("Select 2 or 3 • advance 90 / finish 210");
+                game.region=GUILayout.Toolbar(game.region,Places);
+                GUILayout.Label($"{Contracts[game.region]} · {game.Duration/4}일 · 2~3명");
+                GUILayout.Label($"선불 {game.AdvancePay} / 완료 {game.Balance} / 평판 {game.standing[game.region]}");
                 for(int i=0;i<5;i++){
+                    if(game.left[i]) continue;
                     var unit=game.team[i];
-                    game.party[i]=GUILayout.Toggle(game.party[i],$"#{i+1} {unit.job}  HP {unit.hp}  Fatigue {unit.fatigue}");
+                    game.party[i]=GUILayout.Toggle(game.party[i],$"#{i+1} {Jobs[(int)unit.job]}  HP {unit.hp}  피로 {unit.fatigue}");
                 }
 
-                GUI.enabled=!game.escortDone;
-                game.policy=(Policy)GUILayout.Toolbar((int)game.policy,new[]{"Safe","Balanced","Bold"});
-                GUI.enabled=game.escortDue==0 && !game.escortDone && game.Squad.Length>=2 && game.Squad.Length<=3;
-                if(GUILayout.Button(game.queued?"Cancel":"Depart next morning")) game.queued=!game.queued;
-                GUI.enabled=game.escortDue>0 && !game.recall;
-                if(GUILayout.Button("Withdraw at day end")) game.recall=true;
                 GUI.enabled=true;
-                GUILayout.Label(game.dispatchFailed?"Departure failed":$"{game.result}   Rounds {game.rounds}");
+                if(game.escortDone && GUILayout.Button("다음 의뢰 준비")) game.NextContract();
+                GUI.enabled=!game.escortDone;
+                GUILayout.Label($"필요 식량 {game.Duration*game.Squad.Length/4+2}식 · 의약품 1 · 통행료 {game.Toll}");
+                game.policy=(Policy)GUILayout.Toolbar((int)game.policy,new[]{"안전","균형","성과"});
+                GUI.enabled=game.queued || (game.escortDue==0 && !game.escortDone && game.Squad.Length>=2 && game.Squad.Length<=3);
+                if(GUILayout.Button(game.queued?"취소":"다음 날 출발")) game.queued=!game.queued;
+                GUI.enabled=game.escortDue>0 && !game.recall;
+                if(GUILayout.Button("일과 종료 후 철수")) game.recall=true;
+                GUI.enabled=true;
+                GUILayout.Label(game.dispatchFailed?"출발 실패":$"{Results[(int)game.result]}   라운드 {game.rounds}");
                 foreach(string line in game.battle) GUILayout.Label(line);
             } else if(tab==2){
 
-                for(int i=0;i<5;i++) if(game.arrears[i]>0 && GUILayout.Button($"Pay #{i+1} arrears {game.arrears[i]}"))
-                    notice=game.Pay(i)?"Paid":"Insufficient funds";
+                if(GUILayout.Button("이전 버전 기록 불러오기")) ImportOld();
+                if(GUILayout.Button("최근 거래 내역")) showLedger=!showLedger;
+                if(showLedger) for(int j=e.ledger.Count-1;j>=Mathf.Max(0,e.ledger.Count-5);j--){
+                    var fields=e.ledger[j].Split('|');
+                    if(fields.Length==2) GUILayout.Label($"#{j+1} "+fields[1].Replace("silver","실링").Replace("debt","채무").Replace("food","배급점").Replace("med","약품").Replace("iron","철괴").Replace("wood","목재").Replace("swords","검").Replace("beds","침상"));
+                }
+                for(int i=0;i<5;i++) if(game.arrears[i]>0 && GUILayout.Button($"체불 지급 #{i+1} 미지급 {game.arrears[i]}"))
+                    notice=game.Pay(i)?"지급 완료":"잔액 부족";
                 for(int i=game.history.Count-1;i>=0;i--) GUILayout.Label(game.history[i]);
             } else {
-            GUILayout.Label($"Iron {e.iron}   Wood {e.wood}   Beds {e.beds}   Swords {e.swords}");
+            GUILayout.Label($"철괴 {e.iron}   목재 {e.wood}   침상 {e.beds}   검 {e.swords}");
             GUI.enabled=game.forgeDue==0 && e.cash>=10 && e.iron>=3;
-            if(GUILayout.Button(game.forgeDue>0?"Forging":"Forge sword | 3 iron, 10 silver")) game.Order(false);
+            if(GUILayout.Button(game.forgeDue>0?"주조 중":"검 주조 · 철괴 3 / 실링 10")) game.Order(false);
             GUI.enabled=game.lodgeDue==0 && e.beds<10 && e.cash>=250 && e.wood>=15;
-            if(GUILayout.Button(e.beds==10?"Expanded":game.lodgeDue>0?"Building":"Expand | 15 wood, 250 silver")) game.Order(true);
+            if(GUILayout.Button(e.beds==10?"증축 완료":game.lodgeDue>0?"공사 중":"숙소 증축 · 목재 15 / 실링 250")) game.Order(true);
             GUI.enabled=true;
-            GUILayout.Label(game.dispatchFailed?"Departure failed. Check crew and stock.":$"Reputation {game.relations.reputation}   Travel meals {game.supplies/4f}");
+            GUI.enabled=e.cash>=15;
+            if(GUILayout.Button("식량 5식 구매 · 실링 15")) e.Post("market:"+e.ledger.Count,-15,20);
+            GUI.enabled=e.cash>=12;
+            if(GUILayout.Button("의약품 1개 구매 · 실링 12")) e.Post("market:"+e.ledger.Count,-12,meds:1);
+            GUI.enabled=true;
+            GUILayout.Label(game.dispatchFailed?"출발 실패 · 인원과 재고를 확인하세요":$"라쿨러스 평판 {game.relations.reputation}   원정 식량 {game.supplies/4f}");
             for(int i=0;i<game.team.Length;i++){
+                if(game.left[i]) continue;
                 var member=game.team[i];
-                string task=game.Away(i)?"Away":member.activity.ToString();
+                string task=game.Away(i)?"파견 중":Tasks[(int)member.activity];
                 if(member.partner>=0) task+=" #"+(member.partner+1);
-                if(GUILayout.Button($"#{i+1}   {task}   Trust {game.relations.trust[i]}")) selected=i;
+                if(GUILayout.Button($"#{i+1}   {task}   신뢰 {game.relations.trust[i]}")) selected=i;
             }
             if(selected>=0){
-                string row="Affinity ";
+                string row="호감도 ";
                 for(int j=0;j<5;j++) row+=j==selected?"  -":$"  {game.relations.affinity[selected*5+j]}";
                 GUILayout.Label(row);
             }
-            GUILayout.Label("Latest transactions");
-            for(int j=e.ledger.Count-1;j>=Mathf.Max(0,e.ledger.Count-3);j--) GUILayout.Label(e.ledger[j]);
+            GUILayout.Label($"반환 장비 {game.returnedKits}세트 · 거래 {e.ledger.Count}건");
+            if(selected>=0 && !game.left[selected] && !game.Away(selected) && clock.Slot==1){
+                if(GUILayout.Button(confirm==selected?"퇴사 확정 · 임금 정산 및 장비 반환":"선택한 용병 퇴사")){
+                    if(confirm==selected){ game.Leave(selected); selected=confirm=-1; }
+                    else confirm=selected;
+                }
+                if(confirm>=0 && GUILayout.Button("취소")) confirm=-1;
+            }
             }
             GUILayout.EndScrollView();
             GUILayout.EndArea();
-            if(selected>=0 && selected<game.team.Length){
+            if(selected>=0 && selected<game.team.Length && !game.left[selected]){
                 var m=game.team[selected];
-                GUI.Box(new Rect(12,94,440,48),$"{m.id}   {m.job}   {m.activity}   XP {m.xp}\nHP {m.hp}/{m.maxHp}   REN {m.ren}/{m.maxRen}   Fatigue {m.fatigue}   Hunger {m.hunger}");
-                if(!game.Away(selected) && clock.Slot==1 && m.hp<m.maxHp && GUI.Button(new Rect(12,145,160,28),m.treatment?"Cancel care":"Request care"))
+                GUI.Box(new Rect(12,94,440,48),$"용병 {selected+1}   {Jobs[(int)m.job]}   {Tasks[(int)m.activity]}   경험 {m.xp}\nHP {m.hp}/{m.maxHp}   REN {m.ren}/{m.maxRen}   피로 {m.fatigue}   허기 {m.hunger}");
+                if(!game.Away(selected) && clock.Slot==1 && m.hp<m.maxHp && GUI.Button(new Rect(12,145,160,28),m.treatment?"치료 취소":"치료 예약"))
                     m.treatment=!m.treatment;
             }
         }

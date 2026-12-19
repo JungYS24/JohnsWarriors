@@ -1,26 +1,27 @@
 # 존스 워리어즈 · 용병주식회사
-Unity Hub에서 이 폴더를 6000.3.11f1로 열고 Assets/_JonesWarriors/Scenes/Outpost.unity에서 Play를 누른다.
 
-WASD 또는 방향키로 이동하고 휠로 확대한다. 용병을 클릭하면 번호와 선택 표시가 나온다. Pause와 1x~3x로 시간을 조절한다. Save와 Load는 시계, 용병 5명, 행동과 경제 상태를 로컬에 저장하고 복원한다. 구 시계 전용 저장은 불러오지 않는다. S1에서 부상자를 선택하면 치료를 요청할 수 있다.
+Unity Hub에서 프로젝트 루트를 6000.3.11f1로 열고 Assets/_JonesWarriors/Scenes/Outpost.unity에서 Play를 누른다. Windows 빌드는 Builds/Windows/JohnsWarriors.exe다. [개발 관제실](Docs/HQ/README.md)
 
-[개발 관제실](Docs/HQ/README.md)
+## 거점
+WASD와 방향키로 이동하고 휠로 확대한다. 용병을 선택해 상태와 관계를 확인한다. S1에서 치료를 요청하거나 퇴사를 확정할 수 있다. 퇴사 시 경과한 근무일의 미지급 급여를 정산하고 기본 장비 1세트를 반환한다. 고용은 아직 지원하지 않는다. 거점에서 식량과 약품을 구매하거나 검 제작과 숙소 증축을 주문할 수 있다.
 
-## 빌드
-에디터를 닫고 프로젝트 루트에서 PowerShell로 실행한다.
+## 반복 의뢰
+파견 탭에서 지역과 용병 2~3명을 고르고 다음 날 출발을 예약한다. 식량은 인원×일수에 예비 2식을 더하고 의약품 1개를 사용한다. 동시에 한 건만 진행한다. 귀환 후 다음 의뢰 준비를 누른다.
 
-    & "C:/Program Files/Unity/Hub/Editor/6000.3.11f1/Editor/Unity.exe" -batchmode -quit -projectPath . -executeMethod SpikeBuild.Run -logFile Logs/check.log
+|지역|의뢰|기간|선불 / 완료|
+|---|---|---|---|
+|아르칸달|사무소 물자 회수|1일|30 / 70|
+|라쿨러스|상단 호송|2일|90 / 210|
+|헤이븐|초급 마물 조사|2일|90 / 270|
 
-Assets와 .meta, Packages, ProjectSettings를 함께 추적한다. 빌드·캐시·로그·개인 저장 데이터는 제외한다.
+라쿨러스는 통행료 12실링과 검문을 적용한다. 헤이븐은 신뢰 40 이상이 필요하다. 첫날 S2에 전투 화면으로 전환한다. 다음 라운드 전에 방침을 바꾸거나 철수를 요청할 수 있다. 전투는 최대 12라운드다. 실패하면 선불을 회수하고 부족분은 채무가 된다.
 
+## 저장과 이전
+슬롯 1~3을 선택해 저장하거나 불러온다. Unity persistentDataPath 아래 outpost-번호.json과 직전 .bak을 사용한다. v3 파일은 불러올 때 메모리에서 v4로 변환한다. 기록 탭의 이전 버전 기록 불러오기는 PlayerPrefs의 v2, v1, 시계 전용 순으로 첫 기록을 불러온다. 현재 진행을 먼저 저장하고 이전한 뒤 빈 슬롯에 저장한다. 시계 전용 기록의 나머지 상태는 신규 기본값이다.
 
-## 거점 운영
-오른쪽에서 용병을 고르면 현재 행동, 신뢰도와 해당 용병이 동료에게 갖는 호감도가 명단 순으로 표시된다. S2에는 훈련과 치료를 배정하고 S3에는 서로 대화할 수 있는 용병끼리 짝을 짓는다.
+## 검증
+에디터를 닫고 루트에서 다음 PowerShell 명령을 실행한다.
 
-Forge sword는 철괴 3개와 10실링으로 4슬롯 뒤 검을 완성한다. Expand는 목재 15개와 250실링으로 8슬롯 뒤 숙소 정원을 10명으로 늘린다. 신규 고용은 아직 지원하지 않는다.
+    & "C:/Program Files/Unity/Hub/Editor/6000.3.11f1/Editor/Unity.exe" -batchmode -nographics -quit -projectPath . -executeMethod SpikeBuild.Run -logFile Logs/verify.log
 
-## 호송과 사건
-Escort 탭에서 2~3명을 고르고 Safe, Balanced, Bold 중 방침을 정한다. Depart next morning으로 다음 날 출발을 예약한다. 출발 시 인당 2식과 예비 2식, 의약품 1개, 통행료 12실링이 필요하다. 검문에서 허가증 제시를 선택하면 추가 비용이 없다. 거절하면 실패한다.
-
-첫날 S2에 최대 12라운드를 즉시 계산한다. Escort에서 전투 기록을 확인한다. Withdraw는 당일 마감에 귀환한다. 실패·철수 시 선불 90실링을 반환하고 부족액은 채무가 된다. 한 게임에 호송 한 건을 지원한다.
-
-Log에서 사건과 미지급 급여를 확인한다. 선택창이 뜨면 시간이 멈춘다. Slot 버튼으로 1~3번을 선택한 뒤 Save 또는 Load를 누른다. Unity persistentDataPath의 outpost-번호.json을 사용한다. 주 파일 손상 시 직전 .bak으로 복구하며 기존 PlayerPrefs 저장은 별도로 유지한다.
+Windows 플레이어에 -batchmode -jwSmoke 또는 -batchmode -jwCampaign을 전달한다. 두 검사는 자동 종료한다. 한글은 Windows 맑은 고딕을 우선 사용한다. SD 모델은 GuildArt가 실행 중 구성한다.

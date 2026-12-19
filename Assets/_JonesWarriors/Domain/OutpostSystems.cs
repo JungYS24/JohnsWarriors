@@ -51,14 +51,14 @@ namespace JohnsWarriors.Domain
                 var m=team[i];
                 m.partner=-1;
                 m.activity=Activity.Wait;
-                if(Away(i)) continue;
+                if(left[i] || Away(i)) continue;
                 if(m.hp>=m.maxHp) m.treatment=false;
                 if(m.treatment && economy.medicine>0 && (patient<0 ||
                     m.hp*team[patient].maxHp<team[patient].hp*m.maxHp)) patient=i;
             }
             int seats=0;
             for(int i=0;i<team.Length;i++){
-                if(Away(i)) continue;
+                if(left[i] || Away(i)) continue;
                 var m=team[i];
                 if(clock.Slot==1) m.activity=Activity.Eat;
                 if(clock.Slot==2){
@@ -87,7 +87,7 @@ namespace JohnsWarriors.Domain
         bool CanTalk(int i,int j)
         {
             int score=relations.affinity[i*5+j];
-            return !Away(i) && team[i].partner<0 && team[i].hp>0 && score>-61 &&
+            return !left[i] && !Away(i) && team[i].partner<0 && team[i].hp>0 && score>-61 &&
                    300+3*score>=Rest(i);
         }
 

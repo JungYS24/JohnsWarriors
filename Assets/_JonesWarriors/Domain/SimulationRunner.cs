@@ -67,7 +67,7 @@ namespace JohnsWarriors.Domain
     [Serializable]
     public partial class SimulationRunner
     {
-        public int version=3;
+        public int version=4;
         public SimulationClock clock=new();
         public Pause pauses;
         public EconomySystem economy=new();
@@ -88,13 +88,14 @@ namespace JohnsWarriors.Domain
             int day=(tick-1)/4+1;
             bool shortage=false;
             for(int i=0;i<team.Length;i++){
+                if(left[i]) continue;
                 var m=team[i];
                 string key=m.id+":"+day;
                 if(Away(i)) supplies--;
                 else if(!economy.Post(key+":"+slot,0,-1)) m.missed++;
                 if(slot==4){
                     if(m.missed>0) shortage=true;
-                    if(m.missed>0) Record("E01","Rations missed",i);
+                    if(m.missed>0) Record("E01","배급 누락",i);
                     if(m.missed>0) relations.Change("hungry:"+key,i,-1,-3);
                     int delta=(int)Math.Round((-100+55*m.missed)/4d,MidpointRounding.AwayFromZero);
                     m.hunger=Math.Clamp(m.hunger+delta,0,100);
@@ -113,25 +114,26 @@ namespace JohnsWarriors.Domain
             Resolve(tick);
             if(slot==4){
                 if(day%7==0) for(int i=0;i<team.Length;i++){
+                    if(left[i]) continue;
                     string id="pay:"+team[i].id+":"+day;
                     bool paid=economy.cash>=70;
                     if(!paid){
                         arrears[i]+=70-economy.cash;
-                        Record("E02","Wages owed",i);
+                        Record("E02","급여 체불",i);
                     }
                     if(economy.Post(id,-70,mandatory:true)) relations.Change(id,i,-1,paid?5:-8);
                 }
                 economy.Post("upkeep:"+day,-15,mandatory:true);
                 for(int i=0;i<5;i++){
                     restOrder[i]=false;
-                    if(relations.trust[i]<20 && day>=nextReview[i]){
+                    if(!left[i] && !Away(i) && relations.trust[i]<20 && day>=nextReview[i]){
                         nextReview[i]=day+3;
                         restOrder[i]=true;
-                        Record("E08","Resignation request",i);
-                        Ask("E08",i,-1,$"#{i+1} wants to resign","Offer rest","Defer");
+                        Record("E08","퇴사 요청",i);
+                        Ask("E08",i,-1,$"#{i+1} 퇴사 요청","휴식 제안","퇴사 및 장비 반환");
                     }
                 }
-                if(shortage) Ask("E01",-1,-1,"Food shortage","Buy 5 meals (15)","Defer");
+                if(shortage) Ask("E01",-1,-1,"식량 부족","5식 구매 (15실링)","보류");
                 if(queued){
                     queued=false;
                     dispatchFailed=!Dispatch();

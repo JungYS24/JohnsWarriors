@@ -41,7 +41,7 @@ namespace JohnsWarriors.Domain
             switch(d.code){
                 case "E07": riskInspection=!accept; break;
                 case "E05": team[i].treatment=accept; break;
-                case "E08": restOrder[i]=accept; break;
+                case "E08": if(!accept) Leave(i); break;
                 case "E03": Dispute(i,d.other,accept); break;
                 case "E01":
                     if(accept && !economy.Post("food:"+clock.completed,-15,20)) return;
@@ -52,12 +52,36 @@ namespace JohnsWarriors.Domain
             if(pending.Count==0) pauses &= ~Pause.Event;
         }
 
+        public bool[] left=new bool[5];
+        public int returnedKits;
+
+        public bool Leave(int i)
+        {
+            if(i<0 || i>=5 || left[i] || Away(i) || clock.Slot!=1) return false;
+            int partial=((clock.Day-1)%7)*10;
+            int shortfall=Math.Max(0,partial-economy.cash);
+            if(!economy.Post("exit:"+team[i].id,-partial,mandatory:true)) return false;
+            arrears[i]+=shortfall;
+            int pay=Math.Min(arrears[i],economy.cash);
+            if(pay>0 && economy.Post("exit-arrears:"+team[i].id,-pay)){
+                economy.debt-=pay;
+                arrears[i]-=pay;
+            }
+            left[i]=true;
+            party[i]=false;
+            team[i].treatment=false;
+            returnedKits++;
+            Record("E08","퇴사 · 기본 장비 1세트 반환",i);
+            Plan();
+            return true;
+        }
+
         void Dispute(int i,int j,bool mediate)
         {
             int delta=mediate?-2:-5;
             relations.Change($"conflict:{clock.Day}:a",i,j,delta);
             relations.Change($"conflict:{clock.Day}:b",j,i,delta);
-            Record("E03",$"Dispute with #{j+1} ({delta})",i);
+            Record("E03",$"다툼 상대 #{j+1} ({delta})",i);
         }
 
         void Record(string code,string message,int i=-1)
@@ -85,20 +109,20 @@ namespace JohnsWarriors.Domain
             if(clock.Day<nextHelp[pair]) return;
             nextHelp[pair]=clock.Day+3;
             relations.Change($"help:{pair}:{clock.Day}",recipient,helper,4);
-            Record("E04",$"Assisted by #{helper+1}",recipient);
+            Record("E04",$"도움 제공자 #{helper+1}",recipient);
         }
 
         void CheckConflict()
         {
             for(int i=0;i<5;i++) for(int j=i+1;j<5;j++){
-                if(Away(i)||Away(j)||team[i].hp==0||team[j].hp==0||
+                if(left[i]||left[j]||Away(i)||Away(j)||team[i].hp==0||team[j].hp==0||
                    team[i].partner>=0||team[j].partner>=0||
                    relations.affinity[i*5+j]>-30||relations.affinity[j*5+i]>-30||
                    Math.Max(team[i].stress,team[j].stress)<70) continue;
                 int pair=i*5+j;
                 if(clock.Day<lastConflict[pair]) continue;
                 lastConflict[pair]=clock.Day+3;
-                if(!Ask("E03",i,j,$"Dispute #{i+1} / #{j+1}","Mediate (-2)","Observe (-5)"))
+                if(!Ask("E03",i,j,$"다툼 #{i+1} / #{j+1}","중재 (-2)","관망 (-5)"))
                     Dispute(i,j,false);
                 return;
             }

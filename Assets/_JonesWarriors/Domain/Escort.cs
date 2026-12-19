@@ -9,6 +9,26 @@ namespace JohnsWarriors.Domain
 
     public partial class SimulationRunner
     {
+        // 0 라쿨러스, 1 아르칸달, 2 헤이븐
+        public int region, serial;
+        public int[] standing=new int[3], enemy=new int[2];
+        public int Duration => region==1?4:8;
+        public int AdvancePay => region==1?30:90;
+        public int Balance => region==1?70:region==2?270:210;
+        public int Toll => region==0?12:0;
+        public string Contract => serial==0?"escort":"job-"+serial;
+        public bool InCombat => (pauses & Pause.Combat)!=0;
+
+        public void NextContract()
+        {
+            if(!escortDone || escortDue!=0 || pending.Count>0) return;
+            serial++;
+            escortDone=recall=riskInspection=dispatchFailed=false;
+            result=Outcome.Pending;
+            battle.Clear();
+            rounds=0;
+        }
+
         public bool[] party={true,true,true,false,false};
         public Policy policy=Policy.Balanced;
         public Outcome result;
@@ -23,14 +43,14 @@ namespace JohnsWarriors.Domain
             if(escortDue!=0 || escortDone || clock.Slot!=1 || ids.Length<2 || ids.Length>3) return false;
             foreach(int i in ids){
                 var m=team[i];
-                if(m.treatment || m.hp<=0 || m.fatigue>=90 || relations.trust[i]<20) return false;
+                if(left[i] || (region==2 && relations.trust[i]<40) || m.treatment || m.hp<=0 || m.fatigue>=90 || relations.trust[i]<20) return false;
             }
-            int stock=8*(ids.Length+1);
-            if(economy.cash<12 || !economy.Post("escort:start",78,-stock,-1)) return false;
+            int stock=Duration*ids.Length+8;
+            if(economy.cash<Toll || !economy.Post(Contract+":start",AdvancePay-Toll,-stock,-1)) return false;
             queued=dispatchFailed=false;
             supplies=stock;
-            escortDue=clock.completed+8;
-            Ask("E07",-1,-1,"Customs inspection","Show permit (paid)","Refuse (fail)",true);
+            escortDue=clock.completed+Duration;
+            if(region==0) Ask("E07",-1,-1,"세관 검문","허가증 제시 (납부 완료)","거부 (실패)",true);
             Plan();
             return true;
         }
@@ -40,42 +60,55 @@ namespace JohnsWarriors.Domain
             if(tick==forgeDue && economy.Post("sword:"+tick,0,swords:1)) forgeDue=0;
             if(tick==lodgeDue && economy.Post("beds:"+tick,0,beds:5)) lodgeDue=0;
             if(escortDue==0) return;
-            if(tick==escortDue-7) Record("E07",riskInspection?"Inspection refused":"Toll already paid");
-            if(recall) result=Outcome.Withdrawn;
+            if(region==0 && tick==escortDue-7) Record("E07",riskInspection?"검문 거절":"통행료 납부 완료");
+            if(recall && (result==Outcome.Pending || result==Outcome.Won)) result=Outcome.Withdrawn;
             else if(riskInspection && tick==escortDue-7) result=Outcome.Denied;
-            else if(result==Outcome.Pending && tick==escortDue-6) result=Fight();
+            else if(result==Outcome.Pending && tick==escortDue-Duration+2){
+                enemy=region==1?new[]{18,12}:region==2?new[]{46,36}:new[]{32,24};
+                pauses|=Pause.Combat;
+                if(!interactive) while(InCombat) StepRound();
+            }
             bool win=result==Outcome.Won;
             if(tick%4!=0 || (tick<escortDue && (win || result==Outcome.Pending))) return;
-            if(!economy.Post("escort:return",win?210:-90,supplies,mandatory:true)) return;
+            if(!economy.Post(Contract+":return",win?Balance:-AdvancePay,supplies,mandatory:true)) return;
             supplies=escortDue=0;
             escortDone=true;
-            relations.Change("escort",-1,-1,win?8:-8);
+            if(region==0) relations.Change(Contract,-1,-1,win?8:-8);
+            standing[region]=region==0?relations.reputation:Math.Clamp(standing[region]+(win?8:-8),-100,100);
             foreach(int i in Squad){
                 team[i].xp+=win?20:5;
                 if(team[i].hp*5<=team[i].maxHp*2){
                     team[i].injury++;
                     team[i].stress=Math.Min(100,team[i].stress+15);
                     team[i].treatment=true;
-                    Record("E05","Injured on return",i);
-                    Ask("E05",i,-1,$"Injured #{i+1}","Request care","Wait",true);
+                    Record("E05","부상 귀환",i);
+                    Ask("E05",i,-1,$"부상자 #{i+1}","치료 예약","대기",true);
                 }
                 if(win) foreach(int j in Squad)
-                    if(i!=j) relations.Change($"escort:{i}:{j}",i,j,3);
+                    if(i!=j) relations.Change($"{Contract}:{i}:{j}",i,j,3);
             }
-            Record("E06",win?"Success +210 Rep +8":$"{result} -90 Rep -8");
+            Record("E06",win?$"성공 +{Balance} 평판 +8":$"실패 -{AdvancePay} 평판 -8");
         }
 
         static int Round(double x)=>(int)Math.Round(x,MidpointRounding.AwayFromZero);
         int Weakest(IEnumerable<int> candidates) => candidates.Where(i=>team[i].hp>0)
             .OrderBy(i=>(double)team[i].hp/team[i].maxHp).ThenBy(i=>i).DefaultIfEmpty(-1).First();
 
+        public void StepRound()
+        {
+            if(!InCombat || pauses!=Pause.Combat) return;
+            result=recall?Outcome.Withdrawn:Fight();
+            if(result!=Outcome.Pending) pauses &= ~Pause.Combat;
+        }
+
         Outcome Fight()
         {
             int[] ids=Squad;
-            int[] enemy={32,24};
+            int a=region==1?18:region==2?46:32, b=region==1?12:region==2?36:24;
             var order=ids.Concat(new[]{5,6}).OrderByDescending(i=>i<5?team[i].stats[1]:i==5?7:12)
                 .ThenBy(i=>i).ToArray();
-            for(int r=1;r<=12;r++){
+            int r=rounds+1;
+            {
                 rounds=r;
                 int alive=ids.Count(i=>team[i].hp>0);
                 int low=ids.Count(i=>team[i].hp>0 && team[i].hp*4<=team[i].maxHp);
@@ -94,7 +127,7 @@ namespace JohnsWarriors.Domain
                         if(guard[target]) hit=Math.Max(1,Round(hit*.7));
                         guard[target]=false;
                         victim.hp=Math.Max(0,victim.hp-hit);
-                        battle.Add($"R{r} Foe {i-4} > #{target+1} -{hit}");
+                        battle.Add($"{r}회 적 {i-4} > #{target+1} -{hit}");
                         continue;
                     }
                     var m=team[i];
@@ -103,28 +136,28 @@ namespace JohnsWarriors.Domain
                     if(m.job==Job.Warrior && other>=0 && m.ren>=8 && team[other].hp*5<=team[other].maxHp*2){
                         m.ren-=8;
                         guard[other]=true;
-                        battle.Add($"R{r} #{i+1} guard #{other+1}");
+                        battle.Add($"{r}회 #{i+1} 수호 #{other+1}");
                         continue;
                     }
                     var ally=team[target];
                     if(m.job==Job.Priest && m.ren>=12 && ally.hp*5<=ally.maxHp*3){
                         m.ren-=12;
                         ally.hp=Math.Min(ally.maxHp,ally.hp+Round(m.stats[2]*1.2+5));
-                        battle.Add($"R{r} #{i+1} heal #{target+1}");
+                        battle.Add($"{r}회 #{i+1} 치유 #{target+1}");
                         if(i!=target) Help(target,i);
                         continue;
                     }
-                    int f=enemy[0]<=0 || (enemy[1]>0 && enemy[1]*32<enemy[0]*24)?1:0;
-                    bool aim=m.job==Job.Hunter && m.ren>=10 && enemy[f]*5<=(f==0?32:24)*2;
+                    int f=enemy[0]<=0 || (enemy[1]>0 && enemy[1]*a<enemy[0]*b)?1:0;
+                    bool aim=m.job==Job.Hunter && m.ren>=10 && enemy[f]*5<=(f==0?a:b)*2;
                     if(aim) m.ren-=10;
                     double power=m.job==Job.Warrior?m.stats[0]*1.2:m.job==Job.Priest?m.stats[2]*.7:m.stats[1]*(aim?1.5:1);
                     int damage=Math.Max(1,Round(power+3-(f==0?5:3)));
                     enemy[f]-=damage;
-                    battle.Add($"R{r} #{i+1} > Foe {f+1} -{damage}");
+                    battle.Add($"{r}회 #{i+1} > 적 {f+1} -{damage}");
                     if(enemy.All(h=>h<=0)) return Outcome.Won;
                 }
             }
-            return Weakest(ids)<0?Outcome.Defeat:Outcome.Timeout;
+            return Weakest(ids)<0?Outcome.Defeat:rounds>=12?Outcome.Timeout:Outcome.Pending;
         }
     }
 }

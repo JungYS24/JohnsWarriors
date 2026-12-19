@@ -195,6 +195,55 @@ public static class SpikeBuild
         if(!support.history.Exists(x=>x.Contains("E04"))) throw new System.Exception("support");
         if(!lost.history.Exists(x=>x.Contains("E05")) || !disk.history.Exists(x=>x.Contains("E06")))
             throw new System.Exception("return events");
+        var repeat=new SimulationRunner{region=1};
+        if(!repeat.Dispatch()) throw new System.Exception("local start");
+        repeat.Advance(120,30);
+        if(!repeat.escortDone || repeat.economy.cash!=785 || repeat.standing[1]!=8) throw new System.Exception("local");
+        repeat.NextContract();
+        repeat.region=2;
+        if(!repeat.Dispatch()) throw new System.Exception("repeat start");
+        repeat.Advance(240,30);
+        if(!repeat.escortDone || repeat.economy.cash!=1115 || repeat.standing[2]!=8) throw new System.Exception("second");
+        if(!repeat.Leave(4) || repeat.Leave(4) || repeat.economy.cash!=1085 || repeat.returnedKits!=1)
+            throw new System.Exception("exit");
+        int food=repeat.economy.rations;
+        repeat.Advance(120,30);
+        if(repeat.economy.rations!=food-16 || repeat.bookings.Exists(b=>b.occupant=="merc-5")) throw new System.Exception("former staff");
+        var staged=new SimulationRunner{interactive=true,region=2};
+        staged.Dispatch();
+        staged.Advance(60,30);
+        if(!staged.InCombat) throw new System.Exception("battle");
+        staged.StepRound();
+        SaveService.Save(file+".combat",staged);
+        staged=SaveService.Load(file+".combat",out backup);
+        staged.recall=true;
+        staged.StepRound();
+        if(staged.InCombat || staged.result!=Outcome.Withdrawn) throw new System.Exception("round recall");
+        foreach(int version in new[]{1,2,3}){
+            var previous=new SimulationRunner{version=version};
+            previous.economy.cash=321;
+            string old=JsonUtility.ToJson(previous);
+            var upgraded=SaveService.Upgrade(old,version);
+            if(upgraded.version!=4 || upgraded.economy.cash!=321) throw new System.Exception("upgrade");
+        }
+        var legacy=SaveService.Upgrade("{\"completed\":9,\"elapsed\":3,\"speed\":2}",0);
+        if(legacy.clock.Day!=3 || legacy.clock.Slot!=2) throw new System.Exception("clock restore");
+        if(legacy.left.Length!=5 || legacy.pending.Count!=0) throw new System.Exception("legacy defaults");
+        var again=new SimulationRunner{region=1};
+        for(int i=0;i<2;i++){
+            if(!again.Dispatch()) throw new System.Exception("replay start");
+            again.Advance(120,30);
+            again.NextContract();
+        }
+        if(again.standing[1]!=16 || again.economy.cash!=870) throw new System.Exception("repeat rewards");
+        var v1=new SimulationRunner();
+        var roster=string.Join(",",System.Array.ConvertAll(v1.team,m=>JsonUtility.ToJson(m)));
+        var sparse="{\"version\":1,\"team\":["+roster+"],\"clock\":{\"completed\":2,\"speed\":1},\"economy\":{\"cash\":123}}";
+        var imported=SaveService.Upgrade(sparse,1);
+        if(imported.clock.Slot!=3 || imported.economy.cash!=123 || imported.pending.Count!=0 ||
+           imported.team[2].partner!=3 || imported.left.Length!=5) throw new System.Exception("old roster");
+        Debug.Log("JW REPEAT AND LEGACY ROSTER PASS");
+        Debug.Log("JW REGIONS EXIT ROUND MIGRATION PASS");
         Debug.Log("JW DECISIONS PASS");
         Debug.Log("JW PARTY DEFEAT RECALL EVENTS RECOVERY PASS");
         Debug.Log("JW PRIORITY PAIRS ORDERS ESCORT PASS");
