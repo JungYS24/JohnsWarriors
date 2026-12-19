@@ -67,7 +67,7 @@ namespace JohnsWarriors.Domain
     [Serializable]
     public partial class SimulationRunner
     {
-        public int version=2;
+        public int version=3;
         public SimulationClock clock=new();
         public Pause pauses;
         public EconomySystem economy=new();
@@ -78,7 +78,7 @@ namespace JohnsWarriors.Domain
 
         public void Advance(double seconds, double length)
         {
-            if(pauses==Pause.None) clock.Advance(seconds,length,Finish);
+            if(pauses==Pause.None) clock.Advance(seconds,length,Finish,()=>pauses==Pause.None);
         }
 
         // The completed slot and roster are saved together. No partial tick saves.
@@ -86,12 +86,15 @@ namespace JohnsWarriors.Domain
         {
             int slot=(tick-1)%4+1;
             int day=(tick-1)/4+1;
+            bool shortage=false;
             for(int i=0;i<team.Length;i++){
                 var m=team[i];
                 string key=m.id+":"+day;
                 if(Away(i)) supplies--;
                 else if(!economy.Post(key+":"+slot,0,-1)) m.missed++;
                 if(slot==4){
+                    if(m.missed>0) shortage=true;
+                    if(m.missed>0) Record("E01","Rations missed",i);
                     if(m.missed>0) relations.Change("hungry:"+key,i,-1,-3);
                     int delta=(int)Math.Round((-100+55*m.missed)/4d,MidpointRounding.AwayFromZero);
                     m.hunger=Math.Clamp(m.hunger+delta,0,100);
@@ -106,14 +109,29 @@ namespace JohnsWarriors.Domain
                 if(slot==3 && m.partner>=0)
                     relations.Change("talk:"+key+":"+m.partner,i,m.partner,2);
             }
+            if(slot==3) CheckConflict();
             Resolve(tick);
             if(slot==4){
                 if(day%7==0) for(int i=0;i<team.Length;i++){
                     string id="pay:"+team[i].id+":"+day;
                     bool paid=economy.cash>=70;
+                    if(!paid){
+                        arrears[i]+=70-economy.cash;
+                        Record("E02","Wages owed",i);
+                    }
                     if(economy.Post(id,-70,mandatory:true)) relations.Change(id,i,-1,paid?5:-8);
                 }
                 economy.Post("upkeep:"+day,-15,mandatory:true);
+                for(int i=0;i<5;i++){
+                    restOrder[i]=false;
+                    if(relations.trust[i]<20 && day>=nextReview[i]){
+                        nextReview[i]=day+3;
+                        restOrder[i]=true;
+                        Record("E08","Resignation request",i);
+                        Ask("E08",i,-1,$"#{i+1} wants to resign","Offer rest","Defer");
+                    }
+                }
+                if(shortage) Ask("E01",-1,-1,"Food shortage","Buy 5 meals (15)","Defer");
                 if(queued){
                     queued=false;
                     dispatchFailed=!Dispatch();

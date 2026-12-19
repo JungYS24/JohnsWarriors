@@ -11,3 +11,9 @@
 - SpikeBuild.Run 통과. HP 비율 우선 배정, 대화 짝과 해제, 효과 중복 방지, 주간 회귀, 재고 부족 거부, 주조·증축, 호송 도중 JSON 복원 및 정산 검증. 동시 주문과 즉시 출발 후 2일 잔액 698실링, 식량 25식.
 - Windows x64 빌드 성공. 첫 빌드 지연 후 재시작 시 Unity 내부 ILPP 정리 예외 기록, 에디터 종료 코드 0. Logs/verify.log 참조.
 - -batchmode -jwSmoke 및 -batchmode -jwCampaign 각각 종료 코드 0. 10인 선택·벽과 5인 출발 대기·파견·복원·귀환 확인. 주문 없이 하루 대기 후 2일 호송 시 943실링. 실제 버튼 입력, 장시간 성능 및 디스크 저장 복구는 별도 검수 대상.
+
+## JW-030~041 · Unity 6000.3.11f1 / Windows x64
+- SpikeBuild.Run 성공. 2인 수동 철수와 채무, 전투 패배와 부상, 3인 승리, 검문 거절, E01~E08 발행 경로, 결정 중 정지와 복원 확인.
+- Temp의 테스트 파일에 실제 저장 후 손상 유도. 백업 복원 후 JSON 결과 일치, 미래 버전 덮어쓰기 거부 확인.
+- 검문 실패 후 전투 진입과 결정 중 파견 표시 오류 수정 후 재검증. -batchmode -jwSmoke 및 -batchmode -jwCampaign 모두 종료 코드 0. Logs/verify.log, player.log, campaign.log 참조.
+- 실제 마우스 조작, 디스크 고갈과 전원 차단, 모든 스킬 조합 및 12라운드 제한 도달은 미검증.

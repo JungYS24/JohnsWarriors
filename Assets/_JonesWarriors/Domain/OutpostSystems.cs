@@ -34,7 +34,7 @@ namespace JohnsWarriors.Domain
         public List<Reservation> bookings=new();
         public int forgeDue, lodgeDue, escortDue, supplies;
         public bool escortDone;
-        public bool Away(int i) => escortDue>0 && i<3;
+        public bool Away(int i) => escortDue>0 && party[i];
 
         void Reserve(int i, Activity action, int seat)
         {
@@ -62,8 +62,9 @@ namespace JohnsWarriors.Domain
                 var m=team[i];
                 if(clock.Slot==1) m.activity=Activity.Eat;
                 if(clock.Slot==2){
+                    if(m.hp==0 && i!=patient) continue;
                     if(i==patient) Reserve(i,Activity.Treat,0);
-                    else if(!m.treatment && m.hp>0 && m.hunger<60 && m.fatigue<70 &&
+                    else if(!restOrder[i] && !m.treatment && m.hp>0 && m.hunger<60 && m.fatigue<70 &&
                             Rest(i)<350 && seats<2) Reserve(i,Activity.Train,seats++);
                     else Reserve(i,Activity.Rest,i);
                 }
@@ -104,32 +105,5 @@ namespace JohnsWarriors.Domain
             return true;
         }
 
-        // Prototype route: fixed first three, no combat encounter.
-        public bool Dispatch()
-        {
-            if(escortDue!=0 || escortDone || clock.Slot!=1 || clock.elapsed!=0) return false;
-            for(int i=0;i<3;i++){
-                var m=team[i];
-                if(m.treatment || m.hp<=0 || m.fatigue>=90 || relations.trust[i]<20) return false;
-            }
-            if(economy.cash<12 || !economy.Post("escort:start",78,-32,-1)) return false;
-            supplies=32;
-            escortDue=clock.completed+8;
-            Plan();
-            return true;
-        }
-
-        void Resolve(int tick)
-        {
-            if(tick==forgeDue && economy.Post("sword:"+tick,0,swords:1)) forgeDue=0;
-            if(tick==lodgeDue && economy.Post("beds:"+tick,0,beds:5)) lodgeDue=0;
-            if(tick!=escortDue || !economy.Post("escort:return",210,supplies)) return;
-            supplies=escortDue=0;
-            escortDone=true;
-            relations.Change("escort",-1,-1,8);
-            for(int i=0;i<3;i++)
-                for(int j=0;j<3;j++)
-                    if(i!=j) relations.Change($"escort:{i}:{j}",i,j,3);
-        }
     }
 }

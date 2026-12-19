@@ -1,3 +1,5 @@
+using JohnsWarriors.Infrastructure;
+using System.IO;
 using UnityEngine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -136,6 +138,65 @@ public static class SpikeBuild
            route.relations.reputation!=8 || route.relations.affinity[1]!=3 || route.Dispatch() ||
            wallet.Post("escort:return",210) || wallet.Post("bad",-1,-200) || wallet.cash!=698)
             throw new System.Exception("settlement");
+        var pair=new SimulationRunner();
+        pair.party=new[]{false,false,true,false,true};
+        if(!pair.Dispatch() || pair.Away(0) || !pair.Away(4) || pair.supplies!=24) throw new System.Exception("party");
+        pair.recall=true;
+        pair.economy.cash=20;
+        pair.Advance(120,30);
+        if(pair.result!=Outcome.Withdrawn || pair.economy.debt!=85 || pair.relations.reputation!=-8 ||
+           pair.economy.rations!=120 || pair.team[4].xp!=5) throw new System.Exception("recall");
+        var lost=new SimulationRunner{policy=Policy.Bold};
+        lost.party[2]=false;
+        lost.team[0].hp=lost.team[1].hp=1;
+        lost.Dispatch();
+        lost.Advance(120,30);
+        if(lost.result!=Outcome.Defeat || !lost.team[0].treatment || lost.team[0].hp!=0)
+            throw new System.Exception("defeat");
+        var events=new SimulationRunner();
+        events.economy.cash=events.economy.rations=0;
+        events.relations.trust[0]=19;
+        events.relations.affinity[1]=events.relations.affinity[5]=-40;
+        events.team[0].stress=events.team[1].stress=80;
+        events.Advance(840,30);
+        foreach(string code in new[]{"E01","E02","E03","E08"})
+            if(!events.history.Exists(line=>line.Contains(code))) throw new System.Exception(code);
+        var file=Path.Combine("Temp",System.Guid.NewGuid()+".json");
+        var disk=new SimulationRunner();
+        disk.Dispatch();
+        disk.Advance(120,30);
+        SaveService.Save(file,disk);
+        disk.Advance(120,30);
+        SaveService.Save(file,disk);
+        if(SaveService.Load(file,out bool backup).result!=Outcome.Won || backup) throw new System.Exception("save");
+        File.WriteAllText(file,"{broken");
+        var restored=SaveService.Load(file,out backup);
+        restored.Advance(120,30);
+        if(!backup || JsonUtility.ToJson(disk)!=JsonUtility.ToJson(restored)) throw new System.Exception("backup");
+        SaveService.Save(file,restored);
+        File.WriteAllText(file,"{\"version\":99}");
+        try { SaveService.Save(file,disk); throw new System.Exception("future overwritten"); }
+        catch(System.NotSupportedException){}
+        var question=new SimulationRunner{interactive=true,queued=true};
+        question.Advance(240,30);
+        if(question.clock.completed!=4 || question.pending.Count!=1) throw new System.Exception("decision pause");
+        var pendingFile=file+".pending";
+        SaveService.Save(pendingFile,question);
+        question=SaveService.Load(pendingFile,out backup);
+        question.Decide(false);
+        question.Decide(true);
+        question.Advance(0,30);
+        if(question.result!=Outcome.Denied || !question.escortDone || question.economy.cash!=658)
+            throw new System.Exception("inspection");
+        var support=new SimulationRunner();
+        support.team[0].hp=50;
+        support.Dispatch();
+        support.Advance(60,30);
+        if(!support.history.Exists(x=>x.Contains("E04"))) throw new System.Exception("support");
+        if(!lost.history.Exists(x=>x.Contains("E05")) || !disk.history.Exists(x=>x.Contains("E06")))
+            throw new System.Exception("return events");
+        Debug.Log("JW DECISIONS PASS");
+        Debug.Log("JW PARTY DEFEAT RECALL EVENTS RECOVERY PASS");
         Debug.Log("JW PRIORITY PAIRS ORDERS ESCORT PASS");
         Debug.Log("JW CLOCK PASS / ROSTER / WEEK / RESUME / CLINIC");
         if(!System.IO.File.Exists(Scene)) Generate();
