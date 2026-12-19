@@ -17,7 +17,7 @@ namespace JohnsWarriors.Presentation
             for(int i=0;i<crew.Length;i++) crew[i].gameObject.SetActive(smoke || i<game.team.Length);
         }
         int selected = -1;
-        const string Key = "JW.Outpost.v1";
+        const string Key = "JW.Outpost.v2";
 
         void Navigate(Vector3 move, float seconds, float zoom)
         {
@@ -36,12 +36,13 @@ namespace JohnsWarriors.Presentation
             game.Advance(Time.deltaTime, slotSeconds);
             Navigate(new Vector3(Input.GetAxisRaw("Horizontal"),0,Input.GetAxisRaw("Vertical")),
                 Time.deltaTime, Input.mouseScrollDelta.y);
-            if (Input.GetMouseButtonDown(0) && (Input.mousePosition.y < Screen.height - 175 || Input.mousePosition.x > 460 && Input.mousePosition.y < Screen.height - 70))
+            if (Input.GetMouseButtonDown(0) && Input.mousePosition.x < Screen.width-310 && (Input.mousePosition.y < Screen.height - 175 || Input.mousePosition.x > 460 && Input.mousePosition.y < Screen.height - 70))
                 SelectAt(view.ScreenPointToRay(Input.mousePosition));
             wall.enabled = true;
             for (int i=0;i<crew.Length;i++)
             {
                 var unit = crew[i];
+                if(!smoke) unit.gameObject.SetActive(i<game.team.Length && !game.Away(i));
                 if(!unit.gameObject.activeSelf) continue;
                 if(!smoke){
                     var m=game.team[i];
@@ -50,6 +51,10 @@ namespace JohnsWarriors.Presentation
                         Activity.Talk=>1, Activity.Eat=>-1, _=>0
                     };
                     var goal=new Vector3(lane+(i-2)*1.15f,0,(i%2)*1.8f-1);
+                    if(m.partner>=0){
+                        int first=Mathf.Min(i,m.partner);
+                        goal=new Vector3(first*2-4+(i==first?-.6f:.6f),0,1);
+                    }
                     if(game.pauses==Pause.None)
                         unit.position=Vector3.MoveTowards(unit.position,goal,Time.deltaTime*clock.speed*3);
                 }
@@ -64,6 +69,26 @@ namespace JohnsWarriors.Presentation
 
         System.Collections.IEnumerator Start()
         {
+            if(System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwCampaign")){
+                game.clock.speed=0;
+                game.queued=true;
+                yield return null;
+                bool valid=crew[4].gameObject.activeSelf && !crew[5].gameObject.activeSelf;
+                game.clock.speed=1;
+                game.Advance(120,30);
+                game.clock.speed=0;
+                yield return null;
+                valid &= !crew[0].gameObject.activeSelf && crew[3].gameObject.activeSelf;
+                game=JsonUtility.FromJson<SimulationRunner>(JsonUtility.ToJson(game));
+                game.clock.speed=1;
+                game.Advance(240,30);
+                game.clock.speed=0;
+                yield return null;
+                valid &= crew[0].gameObject.activeSelf && game.escortDone && game.economy.cash==943;
+                Debug.Log($"JW CAMPAIGN {valid}");
+                UnityEngine.Application.Quit(valid?0:1);
+                yield break;
+            }
             if (!smoke) yield break;
             clock.speed=0;
             clock.elapsed=slotSeconds/8;
@@ -116,7 +141,7 @@ namespace JohnsWarriors.Presentation
             if(GUILayout.Button("Load") && PlayerPrefs.HasKey(Key))
                 {
                 var saved=JsonUtility.FromJson<SimulationRunner>(PlayerPrefs.GetString(Key));
-                if(saved!=null && saved.version==1 && saved.team?.Length==5 && saved.clock!=null && saved.economy!=null)
+                if(saved!=null && saved.version==2 && saved.team?.Length==5 && saved.clock!=null && saved.economy!=null)
                     game=saved;
             }
             GUILayout.Label(selected<0?"Select crew":$"Crew #{selected+1:00}",GUILayout.Width(100));
@@ -125,16 +150,37 @@ namespace JohnsWarriors.Presentation
             if(smoke) return;
             var e=game.economy;
             GUI.Box(new Rect(12,64,440,26),$"Silver {e.cash}   Debt {e.debt}   Meals {e.rations/4f:0.##}   Med {e.medicine}");
+            GUILayout.BeginArea(new Rect(Screen.width-305,70,295,Screen.height-75),GUI.skin.box);
+            GUILayout.Label($"Iron {e.iron}   Wood {e.wood}   Beds {e.beds}   Swords {e.swords}");
+            GUI.enabled=game.forgeDue==0 && e.cash>=10 && e.iron>=3;
+            if(GUILayout.Button(game.forgeDue>0?"Forging":"Forge sword | 3 iron, 10 silver")) game.Order(false);
+            GUI.enabled=game.lodgeDue==0 && e.beds<10 && e.cash>=250 && e.wood>=15;
+            if(GUILayout.Button(e.beds==10?"Expanded":game.lodgeDue>0?"Building":"Expand | 15 wood, 250 silver")) game.Order(true);
+            GUI.enabled=!game.escortDone && game.escortDue==0;
+            if(GUILayout.Button(game.escortDone?"Escort complete":game.escortDue>0?"Escort underway":game.queued?"Cancel escort":"Queue escort #1-3 next day"))
+                game.queued=!game.queued;
+            GUI.enabled=true;
+            GUILayout.Label(game.dispatchFailed?"Departure failed. Check crew and stock.":$"Reputation {game.relations.reputation}   Travel meals {game.supplies/4f}");
+            for(int i=0;i<game.team.Length;i++){
+                var member=game.team[i];
+                string task=game.Away(i)?"Away":member.activity.ToString();
+                if(member.partner>=0) task+=" #"+(member.partner+1);
+                if(GUILayout.Button($"#{i+1}   {task}   Trust {game.relations.trust[i]}")) selected=i;
+            }
+            if(selected>=0){
+                string row="Affinity ";
+                for(int j=0;j<5;j++) row+=j==selected?"  -":$"  {game.relations.affinity[selected*5+j]}";
+                GUILayout.Label(row);
+            }
+            GUILayout.Label("Latest transactions");
+            for(int j=e.ledger.Count-1;j>=Mathf.Max(0,e.ledger.Count-3);j--) GUILayout.Label(e.ledger[j]);
+            GUILayout.EndArea();
             if(selected>=0 && selected<game.team.Length){
                 var m=game.team[selected];
                 GUI.Box(new Rect(12,94,440,48),$"{m.id}   {m.job}   {m.activity}   XP {m.xp}\nHP {m.hp}/{m.maxHp}   REN {m.ren}/{m.maxRen}   Fatigue {m.fatigue}   Hunger {m.hunger}");
-                if(clock.Slot==1 && m.hp<m.maxHp && GUI.Button(new Rect(12,145,160,28),m.treatment?"Cancel care":"Request care"))
+                if(!game.Away(selected) && clock.Slot==1 && m.hp<m.maxHp && GUI.Button(new Rect(12,145,160,28),m.treatment?"Cancel care":"Request care"))
                     m.treatment=!m.treatment;
             }
         }
     }
 }
-
-
-
-

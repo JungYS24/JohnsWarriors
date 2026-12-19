@@ -15,6 +15,7 @@ namespace JohnsWarriors.Domain
         public int[] stats;
         public Activity activity;
         public bool treatment;
+        public int partner=-1, injury;
 
         public MercenaryState(int index, Job role)
         {
@@ -35,31 +36,38 @@ namespace JohnsWarriors.Domain
     public class EconomySystem
     {
         public int cash=700, rations=140, medicine=8, debt;
+        public int iron=12, wood=20, beds=5, swords;
+        public System.Collections.Generic.List<string> ledger=new();
+
+        public bool Post(string id,int silver,int food=0,int meds=0,int iron=0,int wood=0,
+                         int swords=0,int beds=0,bool mandatory=false)
+        {
+            if(ledger.Exists(line=>line.StartsWith(id+"|",StringComparison.Ordinal)) ||
+               (!mandatory && cash+silver<0) || rations+food<0 || medicine+meds<0 ||
+               this.iron+iron<0 || this.wood+wood<0) return false;
+            int owed=Math.Max(0,-cash-silver);
+            cash+=silver+owed;
+            debt+=owed;
+            rations+=food;
+            medicine+=meds;
+            this.iron+=iron;
+            this.wood+=wood;
+            this.swords+=swords;
+            this.beds+=beds;
+            ledger.Add($"{id}|silver {silver+owed} debt {owed} food {food} med {meds} iron {iron} wood {wood} swords {swords} beds {beds}");
+            return true;
+        }
         public void Charge(int amount)
         {
             if(amount<0) throw new ArgumentOutOfRangeException();
-            int paid=Math.Min(cash,amount);
-            cash-=paid;
-            debt+=amount-paid;
-        }
-        public bool Feed()
-        {
-            if(rations<=0) return false;
-            rations--;
-            return true;
-        }
-        public bool Treat()
-        {
-            if(medicine<=0) return false;
-            medicine--;
-            return true;
+            Post("expense:"+ledger.Count,-amount,mandatory:true);
         }
     }
 
     [Serializable]
-    public class SimulationRunner
+    public partial class SimulationRunner
     {
-        public int version=1;
+        public int version=2;
         public SimulationClock clock=new();
         public Pause pauses;
         public EconomySystem economy=new();
@@ -77,49 +85,45 @@ namespace JohnsWarriors.Domain
         void Finish(int tick)
         {
             int slot=(tick-1)%4+1;
-            foreach(var m in team)
-            {
-                if(!economy.Feed()) m.missed++;
+            int day=(tick-1)/4+1;
+            for(int i=0;i<team.Length;i++){
+                var m=team[i];
+                string key=m.id+":"+day;
+                if(Away(i)) supplies--;
+                else if(!economy.Post(key+":"+slot,0,-1)) m.missed++;
                 if(slot==4){
+                    if(m.missed>0) relations.Change("hungry:"+key,i,-1,-3);
                     int delta=(int)Math.Round((-100+55*m.missed)/4d,MidpointRounding.AwayFromZero);
                     m.hunger=Math.Clamp(m.hunger+delta,0,100);
                     if(m.hunger>=80) m.hp=Math.Max(0,m.hp-5);
                     m.missed=0;
+                    if(Away(i)){
+                        m.fatigue=Math.Min(100,m.fatigue+25);
+                        m.stress=Math.Min(100,m.stress+5);
+                    }
                 }
-                if(slot==2) CompleteAssignment(m);
+                if(slot==2 && !Away(i)) CompleteAssignment(m,i,key);
+                if(slot==3 && m.partner>=0)
+                    relations.Change("talk:"+key+":"+m.partner,i,m.partner,2);
             }
+            Resolve(tick);
             if(slot==4){
-                economy.Charge(15);
-                if(tick%28==0) economy.Charge(70*team.Length);
+                if(day%7==0) for(int i=0;i<team.Length;i++){
+                    string id="pay:"+team[i].id+":"+day;
+                    bool paid=economy.cash>=70;
+                    if(economy.Post(id,-70,mandatory:true)) relations.Change(id,i,-1,paid?5:-8);
+                }
+                economy.Post("upkeep:"+day,-15,mandatory:true);
+                if(queued){
+                    queued=false;
+                    dispatchFailed=!Dispatch();
+                }
             }
             Plan();
         }
 
-        public void Plan()
-        {
-            int training=2, clinic=Math.Min(1,economy.medicine);
-            foreach(var m in team)
-            {
-                int rest=200+8*m.fatigue+3*m.stress;
-                switch(clock.Slot)
-                {
-                    case 1: m.activity=Activity.Eat; break;
-                    case 2:
-                        if(m.treatment && m.hp<m.maxHp && clinic>0){
-                            clinic--;
-                            m.activity=Activity.Treat;
-                        } else if(!m.treatment && m.hp>0 && m.hunger<60 && m.fatigue<70 && rest<350 && training>0){
-                            training--;
-                            m.activity=Activity.Train;
-                        } else m.activity=Activity.Rest;
-                        break;
-                    case 3: m.activity=rest>300?Activity.Rest:Activity.Talk; break;
-                    default: m.activity=Activity.Wait; break;
-                }
-            }
-        }
-
-        void CompleteAssignment(MercenaryState m)
+        public bool queued, dispatchFailed;
+        void CompleteAssignment(MercenaryState m,int i,string key)
         {
             switch(m.activity)
             {
@@ -134,7 +138,8 @@ namespace JohnsWarriors.Domain
                     m.ren=Math.Min(m.maxRen,m.ren+10);
                     break;
                 case Activity.Treat:
-                    if(!economy.Treat()) break;
+                    if(!economy.Post("care:"+key,0,meds:-1)) break;
+                    relations.Change("care:"+m.id+":"+m.injury,i,-1,3);
                     m.fatigue=Math.Max(0,m.fatigue-20);
                     m.hp=Math.Min(m.maxHp,m.hp+12);
                     m.treatment=false;

@@ -107,6 +107,36 @@ public static class SpikeBuild
         clinic.team[0].treatment=true;
         clinic.Advance(60,30);
         if(clinic.team[0].hp!=62 || clinic.economy.medicine!=7) throw new System.Exception("clinic");
+        var camp=new SimulationRunner();
+        camp.team[0].treatment=camp.team[1].treatment=true;
+        camp.team[0].hp=60;
+        camp.team[1].hp=30;
+        camp.Advance(30,30);
+        if(camp.team[1].activity!=Activity.Treat || camp.bookings.Count!=5) throw new System.Exception("priority");
+        camp.Advance(30,30);
+        if(camp.team[1].hp!=42 || camp.relations.trust[1]!=53) throw new System.Exception("medical");
+        var talk=new SimulationRunner();
+        talk.Advance(60,30);
+        if(talk.team[2].partner!=3 || talk.team[3].partner!=2 || talk.team[4].partner!=-1)
+            throw new System.Exception("pair");
+        talk=JsonUtility.FromJson<SimulationRunner>(JsonUtility.ToJson(talk));
+        talk.Advance(30,30);
+        talk.relations.Change("talk:merc-3:1:3",2,3,2);
+        if(talk.relations.affinity[13]!=2 || talk.relations.affinity[17]!=2 || talk.bookings.Count!=0)
+            throw new System.Exception("dialogue");
+        var route=new SimulationRunner();
+        if(!route.Order(false) || route.Order(false) || !route.Order(true) || !route.Dispatch() || route.Dispatch())
+            throw new System.Exception("orders");
+        route.Advance(120,30);
+        if(route.economy.swords!=1 || route.economy.beds!=5 || route.supplies!=20) throw new System.Exception("day one");
+        route=JsonUtility.FromJson<SimulationRunner>(JsonUtility.ToJson(route));
+        route.Advance(120,30);
+        var wallet=route.economy;
+        if(wallet.cash!=698 || wallet.rations!=100 || wallet.medicine!=7 || wallet.beds!=10 ||
+           route.relations.reputation!=8 || route.relations.affinity[1]!=3 || route.Dispatch() ||
+           wallet.Post("escort:return",210) || wallet.Post("bad",-1,-200) || wallet.cash!=698)
+            throw new System.Exception("settlement");
+        Debug.Log("JW PRIORITY PAIRS ORDERS ESCORT PASS");
         Debug.Log("JW CLOCK PASS / ROSTER / WEEK / RESUME / CLINIC");
         if(!System.IO.File.Exists(Scene)) Generate();
         else EditorSceneManager.OpenScene(Scene);
@@ -114,4 +144,3 @@ public static class SpikeBuild
         if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded) throw new System.Exception("build");
     }
 }
-
