@@ -79,10 +79,39 @@ public static class SpikeBuild
             c=JsonUtility.FromJson<SimulationClock>(JsonUtility.ToJson(c));
             if(count!=4 || c.Day!=2 || c.Slot!=1 || c.elapsed!=0) throw new System.Exception("clock");
         }
-        Debug.Log("JW CLOCK PASS");
+        var sim=new SimulationRunner();
+        sim.pauses=Pause.User | Pause.Event;
+        sim.pauses &= ~Pause.User;
+        sim.Advance(60,30);
+        if(sim.clock.completed!=0) throw new System.Exception("pause");
+        sim.pauses=Pause.None;
+        sim.Advance(30,30);
+        if(sim.team[0].activity!=Activity.Train || sim.team[2].activity!=Activity.Rest)
+            throw new System.Exception("capacity");
+        sim=JsonUtility.FromJson<SimulationRunner>(JsonUtility.ToJson(sim));
+        sim.Advance(30,30);
+        if(sim.team[0].xp!=5 || sim.economy.rations!=130) throw new System.Exception("resume");
+        sim.Advance(780,30);
+        var fast=new SimulationRunner();
+        fast.clock.speed=3;
+        fast.Advance(280,30);
+        fast.clock.speed=1;
+        if(JsonUtility.ToJson(fast)!=JsonUtility.ToJson(sim) || sim.economy.cash!=245 || sim.economy.rations!=0)
+            throw new System.Exception("week");
+        sim.Advance(120,30);
+        if(sim.team[0].hunger!=30) throw new System.Exception("hunger");
+        sim.economy.Charge(300);
+        if(sim.economy.debt!=70 || sim.economy.cash!=0) throw new System.Exception("debt");
+        var clinic=new SimulationRunner();
+        clinic.team[0].hp=50;
+        clinic.team[0].treatment=true;
+        clinic.Advance(60,30);
+        if(clinic.team[0].hp!=62 || clinic.economy.medicine!=7) throw new System.Exception("clinic");
+        Debug.Log("JW CLOCK PASS / ROSTER / WEEK / RESUME / CLINIC");
         if(!System.IO.File.Exists(Scene)) Generate();
         else EditorSceneManager.OpenScene(Scene);
         var report=BuildPipeline.BuildPlayer(new[]{Scene},"Builds/Windows/JohnsWarriors.exe",BuildTarget.StandaloneWindows64,BuildOptions.None);
         if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded) throw new System.Exception("build");
     }
 }
+
