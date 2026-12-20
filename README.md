@@ -24,4 +24,4 @@ WASD와 방향키로 이동하고 휠로 확대한다. 용병을 선택해 상�
 
     & "C:/Program Files/Unity/Hub/Editor/6000.3.11f1/Editor/Unity.exe" -batchmode -nographics -quit -projectPath . -executeMethod SpikeBuild.Run -logFile Logs/verify.log
 
-Windows 플레이어에 -batchmode -jwSmoke 또는 -batchmode -jwCampaign을 전달한다. 두 검사는 자동 종료한다. 한글은 Windows 맑은 고딕을 우선 사용한다. SD 모델은 GuildArt가 실행 중 구성한다.
+Windows 플레이어에 -batchmode -jwSmoke 또는 -batchmode -jwCampaign을 전달한다. 두 검사는 자동 종료한다. 한글은 Windows 맑은 고딕을 우선 사용한다. 거점과 전투는 직교 카메라와 2D SpriteRenderer를 사용한다. Art/Roster.png의 3열 2행 투명 시트와 Camp.png, Pass.png를 Play 진입 시 연결한다. 인물의 발 위치로 깊이를 정하고 거점 카메라 이동 시 배경에 시차를 준다.

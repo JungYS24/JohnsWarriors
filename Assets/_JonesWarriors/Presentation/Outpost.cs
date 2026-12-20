@@ -7,14 +7,13 @@ namespace JohnsWarriors.Presentation
     {
         public Camera view;
         public Transform[] crew;
-        public Renderer wall;
         [Min(1)] public float slotSeconds = 30;
         SimulationRunner game = new();
         SimulationClock clock => game.clock;
         bool smoke, showLedger;
         void Awake()
         {
-            SetupModels();
+            SetupSprites();
             game.interactive=true;
             smoke=System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwSmoke");
             for(int i=0;i<crew.Length;i++) crew[i].gameObject.SetActive(smoke || i<game.team.Length);
@@ -41,14 +40,23 @@ namespace JohnsWarriors.Presentation
 
         void Navigate(Vector3 move, float seconds, float zoom)
         {
-            view.transform.position += move.normalized * (8 * seconds);
-            view.orthographicSize = Mathf.Clamp(view.orthographicSize - zoom, 3, 14);
+            float size=view.orthographicSize=Mathf.Clamp(view.orthographicSize-zoom,3,6);
+            var p=view.transform.position+new Vector3(move.x,move.z,0).normalized*(8*seconds);
+            float dx=Mathf.Max(0,(camp.bounds.size.x*1.05f/2-size*view.aspect)/.82f);
+            float dy=(6.3f-size)/.82f;
+            view.transform.position=new Vector3(Mathf.Clamp(p.x,-dx,dx),Mathf.Clamp(p.y,-dy,dy),-10);
         }
 
         void SelectAt(Ray ray)
         {
-            selected = Physics.Raycast(ray, out var hit)
-                ? System.Array.IndexOf(crew, hit.transform.root) : -1;
+            selected=-1;
+            Vector3 point=ray.GetPoint(-ray.origin.z/ray.direction.z);
+            for(int i=0;i<crew.Length;i++){
+                if(!crew[i].gameObject.activeSelf) continue;
+                var local=crew[i].InverseTransformPoint(point);
+                if(Mathf.Abs(local.x)>.78f || local.y<0 || local.y>1.85f) continue;
+                if(selected<0 || actors[i].sortingOrder>actors[selected].sortingOrder) selected=i;
+            }
         }
 
         void Update()
@@ -61,7 +69,6 @@ namespace JohnsWarriors.Presentation
             if (Input.GetMouseButtonDown(0) && Input.mousePosition.x < Screen.width-310 && (Input.mousePosition.y < Screen.height - 175 || Input.mousePosition.x > 460 && Input.mousePosition.y < Screen.height - 70))
                 SelectAt(view.ScreenPointToRay(Input.mousePosition));
             }
-            wall.enabled = true;
             for (int i=0;i<crew.Length;i++)
             {
                 var unit = crew[i];
@@ -70,23 +77,23 @@ namespace JohnsWarriors.Presentation
                 if(!smoke){
                     var m=game.team[i];
                     float lane=m.activity switch {
-                        Activity.Train=>-4, Activity.Rest=>4, Activity.Treat=>5,
-                        Activity.Talk=>1, Activity.Eat=>-1, _=>0
+                        Activity.Train=>-3, Activity.Rest=>1, Activity.Treat=>2,
+                        Activity.Talk=>-1, Activity.Eat=>-1.6f, _=>-1
                     };
-                    var goal=new Vector3(lane+(i-2)*1.15f,0,(i%2)*1.8f-1);
+                    var goal=new Vector3(lane+(i-2)*2.05f,-2.25f+(i%2)*1.55f,0);
                     if(m.partner>=0){
                         int first=Mathf.Min(i,m.partner);
-                        goal=new Vector3(first*2-4+(i==first?-.6f:.6f),0,1);
+                        goal=new Vector3(first*2.3f-5+(i==first?-.95f:.95f),-1.75f,0);
                     }
-                    if(game.pauses==Pause.None)
+                    if(game.pauses==Pause.None){
+                        if(Mathf.Abs(goal.x-unit.position.x)>.05f) actors[i].flipX=goal.x<unit.position.x;
+                        else if(m.partner>=0) actors[i].flipX=i>m.partner;
                         unit.position=Vector3.MoveTowards(unit.position,goal,Time.deltaTime*clock.speed*3);
+                    }
                 }
                 unit.localScale = Vector3.one * (selected == i ? 1.18f : 1);
                 float x = (i%5-2)*2.5f + Mathf.Sin((float)(clock.elapsed / slotSeconds * Mathf.PI * 4)+i);
-                if(smoke) unit.position = new Vector3(x,0,i<5 ? -1.4f + .95f*Mathf.Sin((float)(clock.elapsed / slotSeconds * Mathf.PI * 4)) : 2);
-                var ray = view.ViewportPointToRay(view.WorldToViewportPoint(unit.position + Vector3.up));
-                if (wall.bounds.IntersectRay(ray,out float d) && d < Vector3.Distance(ray.origin,unit.position+Vector3.up))
-                    wall.enabled = false;
+                if(smoke) unit.position=new Vector3(x,(i<5?-1:1)*(clock.elapsed<slotSeconds/4?1.5f:-1.5f)-.7f,0);
             }
         }
 
@@ -133,7 +140,7 @@ namespace JohnsWarriors.Presentation
                 yield return null;
                 CaptureView("battle");
                 yield return null;
-                valid &= staging && beasts[0].gameObject.activeSelf;
+                valid &= scenery.sprite==pass && staging && beasts[0].gameObject.activeSelf;
                 while(game.InCombat) game.StepRound();
                 game.Advance(0,30);
                 game.clock.speed=0;
@@ -148,7 +155,7 @@ namespace JohnsWarriors.Presentation
             clock.elapsed=slotSeconds/8;
             yield return null;
             yield return null;
-            bool clear=wall.enabled;
+            bool clear=actors[0].sortingOrder>actors[5].sortingOrder;
             clock.elapsed=3*slotSeconds/8;
             yield return null;
             yield return null;
@@ -163,7 +170,7 @@ namespace JohnsWarriors.Presentation
             Navigate(Vector3.right, .5f, 100);
             bool controls=view.orthographicSize==3 && view.transform.position==origin+4*Vector3.right;
             Navigate(Vector3.left,.5f,-100);
-            controls &= view.orthographicSize==14 && view.transform.position==origin;
+            controls &= view.orthographicSize==6 && view.transform.position==origin;
             Physics.SyncTransforms();
             for(int i=0;i<crew.Length;i++){
                 SelectAt(view.ViewportPointToRay(view.WorldToViewportPoint(crew[i].position+Vector3.up)));
@@ -172,15 +179,15 @@ namespace JohnsWarriors.Presentation
             Debug.Log($"JW controls {controls}");
             view.targetTexture=null;
             RenderTexture.ReleaseTemporary(target);
-            bool ok=controls && clear && !wall.enabled && crew.Length==10 && System.Array.TrueForAll(crew,
+            bool ok=FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Length==0 && controls && clear && actors[0].sortingOrder<actors[5].sortingOrder && crew.Length==10 && System.Array.TrueForAll(crew,
                 unit=>System.Array.Exists(unit.GetComponentsInChildren<Renderer>(),r=>r.enabled && r.isVisible));
-            Debug.Log($"JW SMOKE {ok} clear={clear} blocked={!wall.enabled}");
+            Debug.Log($"JW SMOKE {ok} clear={clear} reversed={actors[0].sortingOrder<actors[5].sortingOrder}");
             UnityEngine.Application.Quit(ok?0:1);
         }
 
         void OnGUI()
         {
-            GUI.skin.font=korean;
+            ApplyTheme();
             GUILayout.BeginArea(new Rect(12,12,760,48),GUI.skin.box);
             GUILayout.BeginHorizontal();
             GUILayout.Label($"제 {clock.Day}일   S{clock.Slot}   {clock.elapsed:00}초   |   {((game.pauses & ~Pause.Combat)==Pause.None?clock.speed:0)}x",GUILayout.Width(185));
@@ -195,11 +202,11 @@ namespace JohnsWarriors.Presentation
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
             if(smoke) return;
-            if(GUI.Button(new Rect(460,64,92,26),$"슬롯 {slot}")){
+            if(GUI.Button(new Rect(460,64,92,30),$"슬롯 {slot}")){
                 slot=slot%3+1;
                 notice="";
             }
-            GUI.Label(new Rect(460,94,240,68),notice);
+            if(notice.Length>0) GUI.Box(new Rect(12,178,280,32),notice);
             if(game.InCombat){ BattlePanel(); return; }
             if(game.pending.Count>0){
                 var d=game.pending[0];

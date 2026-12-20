@@ -11,59 +11,45 @@ public static class SpikeBuild
     const string Root = "Assets/_JonesWarriors/";
     const string Scene = Root+"Scenes/Outpost.unity";
 
-    static Material Paint(string name, string hex)
+    static Texture2D Art(string name)
     {
-        var m = new Material(Shader.Find("Standard"));
-        ColorUtility.TryParseHtmlString("#"+hex,out var color);
-        m.color=color;
-        AssetDatabase.CreateAsset(m,Root+"Prefabs/"+name+".mat");
-        return m;
-    }
-    static Renderer Part(Transform parent, Material m, Vector3 p, Vector3 size, bool round=false)
-    {
-        var obj=GameObject.CreatePrimitive(round?PrimitiveType.Sphere:PrimitiveType.Cube);
-        obj.name=m.name;
-        obj.transform.SetParent(parent,false);
-        obj.transform.localPosition=p;
-        obj.transform.localScale=size;
-        obj.GetComponent<Renderer>().sharedMaterial=m;
-        return obj.GetComponent<Renderer>();
+        string path=Root+"Art/"+name+".png";
+        var importer=(TextureImporter)AssetImporter.GetAtPath(path);
+        importer.textureType=TextureImporterType.Default;
+        importer.npotScale=TextureImporterNPOTScale.None;
+        importer.textureCompression=TextureImporterCompression.Uncompressed;
+        importer.wrapMode=TextureWrapMode.Clamp;
+        importer.alphaIsTransparency=name=="Roster";
+        importer.mipmapEnabled=true;
+        importer.filterMode=FilterMode.Trilinear;
+        importer.SaveAndReimport();
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
     }
 
-    static void Generate()
+    public static void Generate()
     {
-        var scene=EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects);
+        var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
         var camp=new GameObject("Outpost").AddComponent<Outpost>();
-        camp.view=Camera.main;
+        camp.sheet=Art("Roster");
+        camp.campArt=Art("Camp");
+        camp.passArt=Art("Pass");
+        camp.view=new GameObject("Main Camera").AddComponent<Camera>();
+        camp.view.tag="MainCamera";
+        camp.view.gameObject.AddComponent<AudioListener>();
         camp.view.orthographic=true;
         camp.view.orthographicSize=6;
-        camp.view.transform.SetPositionAndRotation(new(0,11,-14),Quaternion.Euler(36,0,0));
-        var wood=Paint("Timber","995938");
-        var ink=Paint("Leather","322536");
-        var grass=Paint("Moss","70936A");
-        var sand=Paint("Trail","D8AB74");
-        Part(null,grass,new(0,-.16f,0),new(60,.3f,60));
-        Part(null,sand,new(0,-.1f,0),new(30,.2f,2));
-        camp.wall=Part(null,wood,new(0,1,-3.3f),new(5,2,.4f));
-        Object.DestroyImmediate(camp.wall.GetComponent<Collider>());
-        for(int i=-4;i<=4;i++)
-            Part(null,wood,new(i*2,1,5),new(1.95f,2,.5f));
-        var unit=new GameObject("Scout").transform;
-        Part(unit,Paint("Coat","25858D"),new(0,.65f,0),new(.8f,.9f,.6f),true);
-        Part(unit,Paint("Face","FFBC86"),new(0,1.32f,0),new(1.1f,1,.95f),true);
-        Part(unit,ink,new(0,1.61f,.04f),new(1.25f,.73f,1.12f),true);
-        Part(unit,Paint("Plume","FF633A"),new(.26f,2,0),new(.25f,.45f,.25f),true);
-        foreach(int sign in new[]{-1,1})
-        {
-            Part(unit,ink,new(.2f*sign,1.31f,-.44f),new(.085f,.15f,.08f),true);
-            Part(unit,ink,new(.22f*sign,.17f,0),new(.34f,.34f,.47f));
-        }
-        var prefab=PrefabUtility.SaveAsPrefabAsset(unit.gameObject,Root+"Prefabs/Scout.prefab");
-        Object.DestroyImmediate(unit.gameObject);
+        camp.view.transform.position=new Vector3(0,0,-10);
+        camp.view.clearFlags=CameraClearFlags.SolidColor;
+        camp.view.backgroundColor=new Color(.09f,.055f,.08f);
+        camp.scenery=new GameObject("Painted backdrop").AddComponent<SpriteRenderer>();
+        var unit=new GameObject("Scout",typeof(SpriteRenderer));
+        var prefab=PrefabUtility.SaveAsPrefabAsset(unit,Root+"Prefabs/Scout.prefab");
+        Object.DestroyImmediate(unit);
         camp.crew=new Transform[10];
         for(int i=0;i<10;i++){
             camp.crew[i]=((GameObject)PrefabUtility.InstantiatePrefab(prefab)).transform;
-            camp.crew[i].position=new((i%5-2)*2.5f,0,i<5?-2:2);
+            camp.crew[i].position=new(-1.6f+(i%5-2)*2.05f,-2.25f+(i%2)*1.55f,0);
+            camp.crew[i].gameObject.SetActive(i<5);
         }
         EditorSceneManager.SaveScene(scene,Scene);
         EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(Scene,true)};
@@ -248,7 +234,7 @@ public static class SpikeBuild
         Debug.Log("JW PARTY DEFEAT RECALL EVENTS RECOVERY PASS");
         Debug.Log("JW PRIORITY PAIRS ORDERS ESCORT PASS");
         Debug.Log("JW CLOCK PASS / ROSTER / WEEK / RESUME / CLINIC");
-        if(!System.IO.File.Exists(Scene)) Generate();
+        if(!System.IO.File.Exists(Scene) || System.Array.Exists(System.Environment.GetCommandLineArgs(),a=>a=="-jwSetup")) Generate();
         else EditorSceneManager.OpenScene(Scene);
         var report=BuildPipeline.BuildPlayer(new[]{Scene},"Builds/Windows/JohnsWarriors.exe",BuildTarget.StandaloneWindows64,BuildOptions.None);
         if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded) throw new System.Exception("build");
