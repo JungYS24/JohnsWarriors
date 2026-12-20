@@ -7,7 +7,7 @@ namespace JohnsWarriors.Presentation
     public partial class Outpost
     {
         readonly Transform[] beasts=new Transform[2];
-        readonly Vector3[] basePositions=new Vector3[5];
+        readonly Vector3[] basePositions=new Vector3[10];
         Vector3 baseCamera;
         float baseZoom, phase;
         bool staging;
@@ -21,11 +21,11 @@ namespace JohnsWarriors.Presentation
 
         const float Beat=.56f;
         readonly System.Collections.Generic.List<(int actor,int target,int damage,int hp)> actions=new();
-        readonly int[] shownHp=new int[7];
+        readonly int[] shownHp=new int[12];
         SimulationRunner playback;
         int beatIndex;
         bool Playing => playback==game && beatIndex<actions.Count;
-        int Health(int id) => id<5?game.team[id].hp:game.enemy[id-5];
+        int Health(int id) => id<10?(id<game.team.Length?game.team[id].hp:0):game.enemy[id-10];
 
         void BeginRound()
         {
@@ -33,7 +33,7 @@ namespace JohnsWarriors.Presentation
             actions.Clear();
             beatIndex=0;
             phase=0;
-            for(int i=0;i<7;i++) shownHp[i]=Health(i);
+            for(int i=0;i<12;i++) shownHp[i]=Health(i);
             game.OnAction=(a,b,d)=>actions.Add((a,b,d,Health(b)));
             try { game.StepRound(); }
             finally { game.OnAction=null; }
@@ -70,7 +70,7 @@ namespace JohnsWarriors.Presentation
                 if(staging){
                     view.transform.position=baseCamera;
                     view.orthographicSize=baseZoom;
-                    for(int i=0;i<5;i++){
+                    for(int i=0;i<game.team.Length;i++){
                         crew[i].position=basePositions[i];
                         crew[i].rotation=Quaternion.identity;
                         actors[i].color=Color.white;
@@ -85,10 +85,10 @@ namespace JohnsWarriors.Presentation
             if(!staging){
                 staging=true;
                 phase=0;
-                for(int i=0;i<7;i++) shownHp[i]=Health(i);
+                for(int i=0;i<12;i++) shownHp[i]=Health(i);
                 baseCamera=view.transform.position;
                 baseZoom=view.orthographicSize;
-                for(int i=0;i<5;i++) basePositions[i]=crew[i].position;
+                for(int i=0;i<game.team.Length;i++) basePositions[i]=crew[i].position;
                 view.transform.position=new Vector3(0,0,-10);
                 view.orthographicSize=4.4f;
             }
@@ -102,7 +102,7 @@ namespace JohnsWarriors.Presentation
                 if(!Playing && phase>=.65f && game.InCombat) BeginRound();
             }
             var ids=game.Squad;
-            for(int i=0;i<5;i++) crew[i].gameObject.SetActive(game.party[i]);
+            for(int i=0;i<game.team.Length;i++) crew[i].gameObject.SetActive(game.party[i]);
             float width=Mathf.Min(1,view.aspect/1.6f);
             for(int k=0;k<ids.Length;k++){
                 int i=ids[k];
@@ -111,10 +111,10 @@ namespace JohnsWarriors.Presentation
                 Animate(i,i,new Vector3((-1.55f-k*2.05f)*width,-1.85f+(k%2)*.48f,0),1);
             }
             for(int i=0;i<2;i++){
-                bool impact=Playing && actions[beatIndex].target==5+i;
-                beasts[i].gameObject.SetActive(shownHp[5+i]>0 || impact);
+                bool impact=Playing && actions[beatIndex].target==10+i;
+                beasts[i].gameObject.SetActive(shownHp[10+i]>0 || impact);
                 beasts[i].localScale=Vector3.one*1.56f*width;
-                Animate(i+5,i+10,new Vector3((2.05f+2.7f*i)*width,-1.82f+i*.5f,0),-1);
+                Animate(i+10,i+10,new Vector3((2.05f+2.7f*i)*width,-1.82f+i*.5f,0),-1);
             }
             return true;
         }
@@ -131,7 +131,7 @@ namespace JohnsWarriors.Presentation
                 var m=game.team[i];
                 GUILayout.Label($"#{i+1} {Jobs[(int)m.job]}   체력 {shownHp[i]}/{m.maxHp}   렌 {m.ren}");
             }
-            GUILayout.Label($"적 체력   ① {Mathf.Max(0,shownHp[5])}   ② {Mathf.Max(0,shownHp[6])}");
+            GUILayout.Label($"적 체력   ① {Mathf.Max(0,shownHp[10])}   ② {Mathf.Max(0,shownHp[11])}");
             GUILayout.EndArea();
             GUILayout.BeginArea(new Rect(UiWidth-310,UiHeight-160,300,150),GUI.skin.box);
             int visible=game.battle.Count-(Playing?actions.Count-beatIndex-1:0);

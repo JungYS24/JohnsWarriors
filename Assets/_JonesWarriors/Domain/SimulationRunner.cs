@@ -10,6 +10,7 @@ namespace JohnsWarriors.Domain
     public class MercenaryState
     {
         public string id;
+        public int profile, joined=1;
         public Job job;
         public int hp, maxHp, ren, maxRen, hunger, missed, fatigue=10, stress, xp;
         public int[] stats;
@@ -19,6 +20,7 @@ namespace JohnsWarriors.Domain
 
         public MercenaryState(int index, Job role)
         {
+            profile=index;
             id="merc-"+(index+1);
             job=role;
             hp=maxHp=role==Job.Warrior?100:role==Job.Hunter?80:70;
@@ -94,16 +96,16 @@ namespace JohnsWarriors.Domain
                 if(Away(i)) supplies--;
                 else if(!economy.Post(key+":"+slot,0,-1)) m.missed++;
                 if(slot==4){
-                    if(m.missed>0) shortage=true;
+                    if(m.missed>0){ shortage=true; missedMeals+=m.missed; }
                     if(m.missed>0) Record("E01","배급 누락",i);
-                    if(m.missed>0) relations.Change("hungry:"+key,i,-1,-3);
+                    if(m.missed>0) relations.Change("hungry:"+key,i,-1,Has(i,"충직함")?-2:-3);
                     int delta=(int)Math.Round((-100+55*m.missed)/4d,MidpointRounding.AwayFromZero);
                     m.hunger=Math.Clamp(m.hunger+delta,0,100);
                     if(m.hunger>=80) m.hp=Math.Max(0,m.hp-5);
                     m.missed=0;
                     if(Away(i)){
                         m.fatigue=Math.Min(100,m.fatigue+25);
-                        m.stress=Math.Min(100,m.stress+5);
+                        m.stress=Math.Min(100,m.stress+(region==2 && Has(i,"겁이 많음")?10:5));
                     }
                 }
                 if(slot==2 && !Away(i)) CompleteAssignment(m,i,key);
@@ -113,18 +115,20 @@ namespace JohnsWarriors.Domain
             if(slot==3) CheckConflict();
             Resolve(tick);
             if(slot==4){
+                ReviewBonds(day);
                 if(day%7==0) for(int i=0;i<team.Length;i++){
                     if(left[i]) continue;
                     string id="pay:"+team[i].id+":"+day;
-                    bool paid=economy.cash>=70;
+                    int due=10*Math.Min(7,day-Math.Max(1,team[i].joined)+1);
+                    bool paid=economy.cash>=due;
                     if(!paid){
-                        arrears[i]+=70-economy.cash;
+                        arrears[i]+=due-economy.cash;
                         Record("E02","급여 체불",i);
                     }
-                    if(economy.Post(id,-70,mandatory:true)) relations.Change(id,i,-1,paid?5:-8);
+                    if(economy.Post(id,-due,mandatory:true)) relations.Change(id,i,-1,paid?5:Has(i,"충직함")?-7:Has(i,"탐욕")?-10:-8);
                 }
                 economy.Post("upkeep:"+day,-15,mandatory:true);
-                for(int i=0;i<5;i++){
+                for(int i=0;i<team.Length;i++){
                     restOrder[i]=false;
                     if(!left[i] && !Away(i) && relations.trust[i]<20 && day>=nextReview[i]){
                         nextReview[i]=day+3;
@@ -138,6 +142,7 @@ namespace JohnsWarriors.Domain
                     queued=false;
                     dispatchFailed=!Dispatch();
                 }
+                RefreshOffers();
             }
             Plan();
         }

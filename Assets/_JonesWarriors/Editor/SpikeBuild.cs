@@ -108,6 +108,8 @@ public static class SpikeBuild
         camp.Advance(30,30);
         if(camp.team[1].hp!=42 || camp.relations.trust[1]!=53) throw new System.Exception("medical");
         var talk=new SimulationRunner();
+        // Isolate the original tie-break case from individual preference modifiers.
+        foreach(var person in talk.team) person.profile=3;
         talk.Advance(60,30);
         if(talk.team[2].partner!=3 || talk.team[3].partner!=2 || talk.team[4].partner!=-1)
             throw new System.Exception("pair");
@@ -147,6 +149,7 @@ public static class SpikeBuild
         events.economy.cash=events.economy.rations=0;
         events.relations.trust[0]=19;
         events.relations.affinity[1]=events.relations.affinity[5]=-40;
+        events.team[1].profile=3;
         events.team[0].stress=events.team[1].stress=80;
         events.Advance(840,30);
         foreach(string code in new[]{"E01","E02","E03","E08"})
@@ -231,7 +234,7 @@ public static class SpikeBuild
         var sparse="{\"version\":1,\"team\":["+roster+"],\"clock\":{\"completed\":2,\"speed\":1},\"economy\":{\"cash\":123}}";
         var imported=SaveService.Upgrade(sparse,1);
         if(imported.clock.Slot!=3 || imported.economy.cash!=123 || imported.pending.Count!=0 ||
-           imported.team[2].partner!=3 || imported.left.Length!=5) throw new System.Exception("old roster");
+           imported.team[2].partner!=-1 || imported.left.Length!=5) throw new System.Exception("old roster");
         var demo=new SimulationRunner{interactive=true,queued=true,pauses=Pause.User};
         demo.AdvanceToDecision(30);
         if(!demo.Away(0) || demo.pending.Count!=1) throw new System.Exception("demo departure");
@@ -248,6 +251,46 @@ public static class SpikeBuild
         demo.AdvanceToDecision(30);
         if(!demo.reinvested || demo.economy.swords!=1 || demo.economy.cash!=918 || demo.report.Margin!=198)
             throw new System.Exception("demo reinvestment");
+        var social=new SimulationRunner();
+        social.Advance(60,30);
+        if(social.team[1].partner<0 || social.team[2].partner>=0) throw new System.Exception("social preference");
+        var hiring=new SimulationRunner();
+        if(hiring.Hire(0) || hiring.Trade(2,-13) || !hiring.Order(true)) throw new System.Exception("hire gates");
+        hiring.Advance(240,30);
+        hiring.relations.affinity[7]=17;
+        if(!hiring.Hire(0) || hiring.relations.affinity[8]!=17 || hiring.relations.trust[5]!=50)
+            throw new System.Exception("recruit");
+        hiring.Advance(600,30);
+        if(hiring.economy.cash!=0 || hiring.economy.debt!=95) throw new System.Exception("partial pay "+hiring.economy.debt);
+        var replacement=new SimulationRunner();
+        if(!replacement.Leave(0) || !replacement.Hire(1) || replacement.returnedKits!=0 ||
+           replacement.economy.cash!=700 || replacement.team[0].id=="merc-1") throw new System.Exception("replace");
+        if(!replacement.Trade(2,2) || !replacement.Trade(2,-2) || replacement.economy.cash!=692)
+            throw new System.Exception("market spread");
+        var chain=new SimulationRunner();
+        chain.relations.affinity[1]=chain.relations.affinity[5]=12;
+        chain.Advance(120,30);
+        SaveService.Save(file+".bond",chain);
+        chain=SaveService.Load(file+".bond",out backup);
+        chain.Advance(240,30);
+        if(chain.bonds!=1 || chain.relations.trust[0]!=51 || chain.OfferId=="1-001") throw new System.Exception("bond / offers");
+        var csv=new System.Text.StringBuilder("mode,day,staff,cash,debt,rations,medicine,wins,losses,missed,bonds\n");
+        for(int mode=0;mode<4;mode++){
+            var month=MonthTrial.Run(mode,(day,s)=>csv.AppendLine($"{mode},{day},{s.Staff},{s.economy.cash},{s.economy.debt},{s.economy.rations},{s.economy.medicine},{s.victories},{s.defeats},{s.missedMeals},{s.bonds}"));
+            if(mode==0 && (month.missedMeals>0 || month.economy.debt>0 || month.victories<1))
+                throw new System.Exception("baseline viability");
+            if((mode==1 || mode==3) && (month.Staff!=10 || month.Accrued!=200))
+                throw new System.Exception("expanded payroll");
+            if(mode==2 && (month.missedMeals!=460 || month.economy.debt!=1150))
+                throw new System.Exception("idle consumption");
+            var replay=MonthTrial.Run(mode,null,3);
+            SaveService.Save(file+".month",month);
+            var loaded=SaveService.Load(file+".month",out backup);
+            if(JsonUtility.ToJson(month)!=JsonUtility.ToJson(replay) || JsonUtility.ToJson(month)!=JsonUtility.ToJson(loaded))
+                throw new System.Exception("monthly replay");
+            Debug.Log($"JW MONTH {mode} cash={month.economy.cash} debt={month.economy.debt} wins={month.victories} misses={month.missedMeals}");
+        }
+        File.WriteAllText("Logs/month.csv",csv.ToString());
         Debug.Log("JW DEMO PASS");
         Debug.Log("JW REPEAT AND LEGACY ROSTER PASS");
         Debug.Log("JW REGIONS EXIT ROUND MIGRATION PASS");

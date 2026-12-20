@@ -23,7 +23,7 @@ namespace JohnsWarriors.Domain
         bool Ask(string code,int actor,int other,string prompt,string accept,string decline,bool urgent=false)
         {
             if(!interactive) return false;
-            int day=(clock.completed+3)/4;
+            int day=Math.Max(1,(clock.completed+3)/4);
             if(code=="E07") day++;
             if(choiceDay!=day){ choices=0; choiceDay=day; }
             if(!urgent && choices>=2) return false;
@@ -57,8 +57,8 @@ namespace JohnsWarriors.Domain
 
         public bool Leave(int i)
         {
-            if(i<0 || i>=5 || left[i] || Away(i) || clock.Slot!=1) return false;
-            int partial=((clock.Day-1)%7)*10;
+            if(i<0 || i>=team.Length || left[i] || Away(i) || clock.Slot!=1) return false;
+            int partial=Math.Min((clock.Day-1)%7,clock.Day-Math.Max(1,team[i].joined))*10;
             int shortfall=Math.Max(0,partial-economy.cash);
             if(!economy.Post("exit:"+team[i].id,-partial,mandatory:true)) return false;
             arrears[i]+=shortfall;
@@ -86,7 +86,7 @@ namespace JohnsWarriors.Domain
 
         void Record(string code,string message,int i=-1)
         {
-            int day=(clock.completed+3)/4;
+            int day=Math.Max(1,(clock.completed+3)/4);
             string entry=$"D{day} {code} "+(i<0?"":$"#{i+1} ")+message;
             if(!history.Contains(entry)) history.Add(entry);
         }
@@ -105,7 +105,7 @@ namespace JohnsWarriors.Domain
 
         void Help(int recipient,int helper)
         {
-            int pair=recipient*5+helper;
+            int pair=recipient*team.Length+helper;
             if(clock.Day<nextHelp[pair]) return;
             nextHelp[pair]=clock.Day+3;
             relations.Change($"help:{pair}:{clock.Day}",recipient,helper,4);
@@ -114,12 +114,12 @@ namespace JohnsWarriors.Domain
 
         void CheckConflict()
         {
-            for(int i=0;i<5;i++) for(int j=i+1;j<5;j++){
+            for(int i=0;i<team.Length;i++) for(int j=i+1;j<team.Length;j++){
                 if(left[i]||left[j]||Away(i)||Away(j)||team[i].hp==0||team[j].hp==0||
                    team[i].partner>=0||team[j].partner>=0||
-                   relations.affinity[i*5+j]>-30||relations.affinity[j*5+i]>-30||
+                   relations.affinity[i*team.Length+j]>-30||relations.affinity[j*team.Length+i]>-30||
                    Math.Max(team[i].stress,team[j].stress)<70) continue;
-                int pair=i*5+j;
+                int pair=i*team.Length+j;
                 if(clock.Day<lastConflict[pair]) continue;
                 lastConflict[pair]=clock.Day+3;
                 if(!Ask("E03",i,j,$"다툼 #{i+1} / #{j+1}","중재 (-2)","관망 (-5)"))

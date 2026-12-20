@@ -14,7 +14,7 @@ namespace JohnsWarriors.Domain
         public int[] standing=new int[3], enemy=new int[2];
         public int Duration => region==1?4:8;
         public int AdvancePay => region==1?30:90;
-        public int Balance => region==1?70:region==2?270:210;
+        public int Balance => (region==1?70:region==2?270:210)+(escortDue>0 || escortDone?lockedPremium:Premium);
         public int Toll => region==0?12:0;
         public string Contract => serial==0?"escort":"job-"+serial;
         public bool InCombat => (pauses & Pause.Combat)!=0;
@@ -35,7 +35,7 @@ namespace JohnsWarriors.Domain
         public bool recall, riskInspection;
         public int rounds;
         public List<string> battle=new();
-        public int[] Squad => Enumerable.Range(0,5).Where(i=>party[i]).ToArray();
+        public int[] Squad => Enumerable.Range(0,team.Length).Where(i=>party[i]).ToArray();
 
         public bool Dispatch()
         {
@@ -43,6 +43,8 @@ namespace JohnsWarriors.Domain
             if(escortDue!=0 || escortDone || clock.Slot!=1 || DepartureProblem()!="") return false;
             int stock=Duration*ids.Length+8;
             if(economy.cash<Toll || !economy.Post(Contract+":start",AdvancePay-Toll,-stock,-1)) return false;
+            lockedPremium=Premium;
+            accepted=OfferId;
             queued=dispatchFailed=false;
             supplies=stock;
             escortDue=clock.completed+Duration;
@@ -73,6 +75,7 @@ namespace JohnsWarriors.Domain
             bool win=result==Outcome.Won;
             if(tick%4!=0 || (tick<escortDue && (win || result==Outcome.Pending))) return;
             if(!economy.Post(Contract+":return",win?Balance:-AdvancePay,supplies,mandatory:true)) return;
+            if(win) victories++; else defeats++;
             report=Estimate((tick-escortDue+Duration)/4,result);
             report.mealsReturned=supplies/4;
             if(win && firstWinTick==0) firstWinTick=tick;
@@ -106,14 +109,14 @@ namespace JohnsWarriors.Domain
             if(result!=Outcome.Pending) pauses &= ~Pause.Combat;
         }
 
-        // A transient presentation hook. Actor indices 5 and 6 are the two enemies.
+        // A transient presentation hook. Actor indices 10 and 11 are the two enemies.
         [NonSerialized] public Action<int,int,int> OnAction;
 
         Outcome Fight()
         {
             int[] ids=Squad;
             int a=region==1?18:region==2?46:32, b=region==1?12:region==2?36:24;
-            var order=ids.Concat(new[]{5,6}).OrderByDescending(i=>i<5?team[i].stats[1]:i==5?7:12)
+            var order=ids.Concat(new[]{10,11}).OrderByDescending(i=>i<10?team[i].stats[1]:i==10?7:12)
                 .ThenBy(i=>i).ToArray();
             int r=rounds+1;
             {
@@ -124,19 +127,19 @@ namespace JohnsWarriors.Domain
                 if(policy==Policy.Safe ? low>0 || alive<ids.Length :
                    policy==Policy.Balanced ? low*2>=alive || alive<=1 : alive==1 && low==1)
                     return Outcome.Withdrawn;
-                bool[] guard=new bool[5];
+                bool[] guard=new bool[team.Length];
                 foreach(int i in order){
                     int target=Weakest(ids);
                     if(target<0) return Outcome.Defeat;
-                    if(i>=5){
-                        if(enemy[i-5]<=0) continue;
+                    if(i>=10){
+                        if(enemy[i-10]<=0) continue;
                         var victim=team[target];
-                        int hit=Math.Max(1,(i==5?16:12)-victim.stats[3]*2/5-2);
+                        int hit=Math.Max(1,(i==10?16:12)-victim.stats[3]*2/5-2);
                         if(guard[target]) hit=Math.Max(1,Round(hit*.7));
                         guard[target]=false;
                         victim.hp=Math.Max(0,victim.hp-hit);
                         OnAction?.Invoke(i,target,hit);
-                        battle.Add($"{r}회 적 {i-4} > #{target+1} -{hit}");
+                        battle.Add($"{r}회 적 {i-9} > #{target+1} -{hit}");
                         continue;
                     }
                     var m=team[i];
@@ -164,7 +167,7 @@ namespace JohnsWarriors.Domain
                     double power=m.job==Job.Warrior?m.stats[0]*1.2:m.job==Job.Priest?m.stats[2]*.7:m.stats[1]*(aim?1.5:1);
                     int damage=Math.Max(1,Round(power+3-(f==0?5:3)));
                     enemy[f]-=damage;
-                    OnAction?.Invoke(i,5+f,damage);
+                    OnAction?.Invoke(i,10+f,damage);
                     battle.Add($"{r}회 #{i+1} > 적 {f+1} -{damage}");
                     if(enemy.All(h=>h<=0)) return Outcome.Won;
                 }

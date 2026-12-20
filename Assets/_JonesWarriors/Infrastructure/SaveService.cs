@@ -39,10 +39,16 @@ namespace JohnsWarriors.Infrastructure
                     if(version<=1) s.Plan();
                 }
             }
-            if(s.version!=4 || s.left?.Length!=5 || s.region<0 || s.region>2 || s.enemy?.Length!=2 || s.team?.Length!=5 || s.party?.Length!=5 || s.clock==null ||
+            int n=s.team?.Length??0;
+            if(n<5 || n>10 || s.arrears?.Length!=n || s.nextReview?.Length!=n ||
+               s.restOrder?.Length!=n || s.nextHelp?.Length!=n*n || s.lastConflict?.Length!=n*n ||
+               s.followUp?.Length!=n*n || s.posted?.Length!=3) throw new InvalidDataException();
+            if(!json.Contains("\"profile\""))
+                for(int i=0;i<n;i++){ s.team[i].profile=i; s.team[i].joined=1; }
+            if(s.version!=4 || s.left?.Length!=n || s.region<0 || s.region>2 || s.enemy?.Length!=2 || s.party?.Length!=n || s.clock==null ||
                 s.clock.completed<0 || s.clock.speed<0 || s.clock.speed>3 ||
                 s.economy==null || s.economy.cash<0 || s.economy.rations<0 ||
-                s.relations?.affinity?.Length!=25 || s.relations.trust?.Length!=5 ||
+                s.relations?.affinity?.Length!=n*n || s.relations.trust?.Length!=n ||
                 s.escortDue>0 && (s.escortDue<=s.clock.completed || s.Squad.Length<2 || s.Squad.Length>3))
                 throw new InvalidDataException();
             return s;

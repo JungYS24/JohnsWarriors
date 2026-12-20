@@ -1,0 +1,58 @@
+using JohnsWarriors.Domain;
+using UnityEngine;
+
+namespace JohnsWarriors.Presentation
+{
+    public partial class Outpost
+    {
+        int market, scenario;
+        string results="";
+        void CompanyPanel()
+        {
+            GUILayout.BeginVertical(GUILayout.Width(254));
+            GUILayout.Label($"인원 {game.Staff}/{game.economy.beds}  ·  다음 주급 {game.NextPayroll}실링");
+            GUILayout.Label($"계약 성공 {game.victories}   실패 {game.defeats}   유대 {game.bonds}");
+            if(game.NextPayroll>game.economy.cash) GUILayout.Label("주의 · 다음 주급 대비 잔액 부족");
+            if(game.economy.rations<game.Staff*8) GUILayout.Label("주의 · 본사 기준 식량 2일분 미만");
+            for(int i=0;i<game.team.Length;i++){
+                if(game.left[i]) continue;
+                var m=game.team[i];
+                if(GUILayout.Button($"#{i+1} {SimulationRunner.Name(m.profile)} · {Jobs[(int)m.job]} · 신뢰 {game.relations.trust[i]}"))
+                    selected=i;
+                if(selected==i) GUILayout.Label($"{SimulationRunner.Traits(m.profile)} / {Mathf.Max(1,m.joined)}일 입사\n허기 {m.hunger}   피로 {m.fatigue}   스트레스 {m.stress}");
+            }
+            if(game.Staff>=game.economy.beds)
+                GUILayout.Label(game.Staff<10?"숙소 증축 후 채용할 수 있습니다.":"숙소 정원에 도달했습니다.");
+            else {
+                GUILayout.Label($"S1 채용 · {Jobs[(int)game.NextJob]} · 장비 {game.HireCost}실링");
+                for(int i=0;i<3;i++){
+                    int n=game.Candidate(i);
+                    GUI.enabled=clock.Slot==1 && game.economy.cash>=game.HireCost;
+                    if(GUILayout.Button($"{SimulationRunner.Name(n)} · {SimulationRunner.Traits(n)}")){
+                        notice=game.Hire(i)?"입사 완료":"퇴사자의 체불 급여를 먼저 지급하세요.";
+                        GUI.enabled=true;
+                        break;
+                    }
+                }
+                GUI.enabled=true;
+            }
+            GUILayout.Label($"철괴 {game.economy.iron}  목재 {game.economy.wood}  여분 장비 {game.returnedKits}");
+            market=GUILayout.Toolbar(market,new[]{"식량","약품","철괴","목재"});
+            int price=new[]{3,12,8,5}[market];
+            GUILayout.BeginHorizontal();
+            if(GUILayout.Button($"매입 {price}")) notice=game.Trade(market,1)?"1개 매입":"실링 부족";
+            if(GUILayout.Button($"매각 {price/2}")) notice=game.Trade(market,-1)?"1개 매각":"재고 부족";
+            GUILayout.EndHorizontal();
+            GUILayout.Label("별도 모의 회사 · 현재 저장에 영향 없음");
+            int choice=GUILayout.SelectionGrid(scenario,new[]{"5인 유지","3일 확장","무대응","22일 확장"},2);
+            if(choice!=scenario){ results=""; scenario=choice; }
+            GUILayout.Label(scenario==2?"거래·파견 없이 유지":scenario==0?"기본 5명으로 세 지역 순환":$"숙소 증축 후 {(scenario==1?3:22)}일차 5명 추가 채용");
+            if(GUILayout.Button("30일 자동 운영 검사")){
+                var sim=MonthTrial.Run(scenario);
+                results=$"{sim.Staff}인 · 성공 {sim.victories} / 실패 {sim.defeats}\n현금 {sim.economy.cash} · 채무 {sim.economy.debt}\n미지급 근무분 {sim.Accrued}실링\n배급 누락 {sim.missedMeals}회 · 유대 {sim.bonds}건";
+            }
+            GUILayout.Label(results);
+            GUILayout.EndVertical();
+        }
+    }
+}

@@ -95,6 +95,7 @@ namespace JohnsWarriors.Presentation
             for (int i=0;i<crew.Length;i++)
             {
                 var unit = crew[i];
+                bool newlyShown=!unit.gameObject.activeSelf;
                 if(!smoke) unit.gameObject.SetActive(i<game.team.Length && !game.left[i] && !game.Away(i));
                 if(!unit.gameObject.activeSelf) continue;
                 if(!smoke){
@@ -103,13 +104,13 @@ namespace JohnsWarriors.Presentation
                         Activity.Train=>-3, Activity.Rest=>1, Activity.Treat=>2,
                         Activity.Talk=>-1, Activity.Eat=>-1.6f, _=>-1
                     };
-                    var goal=new Vector3(lane+(i-2)*2.05f,-2.25f+(i%2)*1.55f,0);
+                    var goal=new Vector3(lane+(i%5-2)*2.05f,-2.25f+(i%2)*1.55f-i/5*2.5f,0);
                     if(m.partner>=0){
                         int first=Mathf.Min(i,m.partner);
-                        goal=new Vector3(first*2.3f-5+(i==first?-.95f:.95f),-1.75f,0);
+                        goal=new Vector3(first%5*2.3f-5+(i==first?-.95f:.95f),-1.75f-first/5*2.3f,0);
                     }
                     goal.x=MapX(goal.x);
-                    if(clock.completed==0 && clock.elapsed==0) unit.position=goal;
+                    if((clock.completed==0 && clock.elapsed==0) || (i>=5 && newlyShown)) unit.position=goal;
                     if(game.pauses==Pause.None && clock.speed>0){
                         if(Mathf.Abs(goal.x-unit.position.x)>.05f) actors[i].flipX=goal.x<unit.position.x;
                         else if(m.partner>=0) actors[i].flipX=i>m.partner;
@@ -273,16 +274,18 @@ namespace JohnsWarriors.Presentation
             var e=game.economy;
             GUI.Box(new Rect(12,64,440,26),$"실링 {e.cash}   채무 {e.debt}   식량 {e.rations/4f:0.##}   약품 {e.medicine}");
             GUILayout.BeginArea(new Rect(UiWidth-305,70,295,UiHeight-75),GUI.skin.box);
-            int nextTab=GUILayout.Toolbar(tab,new[]{"거점","파견","기록","데모"});
+            int nextTab=GUILayout.Toolbar(tab,new[]{"거점","파견","기록","데모","운영"});
             if(nextTab!=tab){ tab=nextTab; scroll=Vector2.zero; confirm=-1; }
             scroll=GUILayout.BeginScrollView(scroll);
-            if(tab==3) DemoPanel();
+            if(tab==4) CompanyPanel();
+            else if(tab==3) DemoPanel();
             else if(tab==1){
                 GUI.enabled=!game.escortDone && game.escortDue==0 && !game.queued;
                 game.region=GUILayout.Toolbar(game.region,Places);
+                GUILayout.Label(game.escortDue>0 || game.escortDone ? $"계약 번호 {game.accepted}" : game.Board);
                 GUILayout.Label($"{Contracts[game.region]} · {game.Duration/4}일 · 2~3명");
                 GUILayout.Label($"선불 {game.AdvancePay} / 완료 {game.Balance} / 평판 {game.standing[game.region]}");
-                for(int i=0;i<5;i++){
+                for(int i=0;i<game.team.Length;i++){
                     if(game.left[i]) continue;
                     var unit=game.team[i];
                     game.party[i]=GUILayout.Toggle(game.party[i],$"{(game.party[i]?"편성":"대기")}   #{i+1} {Jobs[(int)unit.job]}  HP {unit.hp}  피로 {unit.fatigue}",GUI.skin.button);
@@ -291,6 +294,7 @@ namespace JohnsWarriors.Presentation
                 GUI.enabled=true;
                 if(game.escortDone && GUILayout.Button("다음 의뢰 준비")) game.NextContract();
                 GUI.enabled=!game.escortDone;
+                if(game.escortDue==0 && !game.escortDone && game.DepartureProblem()!="") GUILayout.Label(game.DepartureProblem());
                 GUILayout.Label($"필요 식량 {game.Duration*game.Squad.Length/4+2}식 · 의약품 1 · 통행료 {game.Toll}");
                 game.policy=(Policy)GUILayout.Toolbar((int)game.policy,new[]{"안전","균형","성과"});
                 GUI.enabled=game.queued || (game.escortDue==0 && !game.escortDone && game.Squad.Length>=2 && game.Squad.Length<=3);
@@ -308,7 +312,7 @@ namespace JohnsWarriors.Presentation
                     var fields=e.ledger[j].Split('|');
                     if(fields.Length==2) GUILayout.Label($"#{j+1} "+fields[1].Replace("silver","실링").Replace("debt","채무").Replace("food","배급점").Replace("med","약품").Replace("iron","철괴").Replace("wood","목재").Replace("swords","검").Replace("beds","침상"));
                 }
-                for(int i=0;i<5;i++) if(game.arrears[i]>0 && GUILayout.Button($"체불 지급 #{i+1} 미지급 {game.arrears[i]}"))
+                for(int i=0;i<game.team.Length;i++) if(game.arrears[i]>0 && GUILayout.Button($"체불 지급 #{i+1} 미지급 {game.arrears[i]}"))
                     notice=game.Pay(i)?"지급 완료":"잔액 부족";
                 for(int i=game.history.Count-1;i>=0;i--) GUILayout.Label(game.history[i]);
             } else {
@@ -333,7 +337,7 @@ namespace JohnsWarriors.Presentation
             }
             if(selected>=0){
                 string row="호감도 ";
-                for(int j=0;j<5;j++) row+=j==selected?"  -":$"  {game.relations.affinity[selected*5+j]}";
+                for(int j=0;j<game.team.Length;j++) row+=j==selected?"  -":$"  {game.relations.affinity[selected*game.team.Length+j]}";
                 GUILayout.Label(row);
             }
             GUILayout.Label($"반환 장비 {game.returnedKits}세트 · 거래 {e.ledger.Count}건");
