@@ -15,6 +15,10 @@ namespace JohnsWarriors.Presentation
         {
             SetupSprites();
             game.interactive=true;
+            if(System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwDemo")){
+                tab=3;
+                game.pauses|=Pause.User;
+            }
             smoke=System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwSmoke");
             for(int i=0;i<crew.Length;i++) crew[i].gameObject.SetActive(smoke || i<game.team.Length);
         }
@@ -31,6 +35,7 @@ namespace JohnsWarriors.Presentation
                     SaveService.Save(PathForSlot,game);
                     notice="저장 완료";
                 } else {
+                    stopAfterBattle=false;
                     game=SaveService.Load(PathForSlot,out bool recovered);
                     notice=recovered?"백업 복구 완료":"불러오기 완료";
                     selected=confirm=-1;
@@ -74,6 +79,10 @@ namespace JohnsWarriors.Presentation
 
         void Update()
         {
+            if(stopAfterBattle && !game.InCombat && !Playing){
+                stopAfterBattle=false;
+                game.pauses|=Pause.User;
+            }
             if(!Playing) game.Advance(Time.deltaTime, slotSeconds);
             if(ShowBattle()) return;
             if(game.pending.Count==0){
@@ -264,10 +273,11 @@ namespace JohnsWarriors.Presentation
             var e=game.economy;
             GUI.Box(new Rect(12,64,440,26),$"실링 {e.cash}   채무 {e.debt}   식량 {e.rations/4f:0.##}   약품 {e.medicine}");
             GUILayout.BeginArea(new Rect(UiWidth-305,70,295,UiHeight-75),GUI.skin.box);
-            int nextTab=GUILayout.Toolbar(tab,new[]{"거점","파견","기록"});
+            int nextTab=GUILayout.Toolbar(tab,new[]{"거점","파견","기록","데모"});
             if(nextTab!=tab){ tab=nextTab; scroll=Vector2.zero; confirm=-1; }
             scroll=GUILayout.BeginScrollView(scroll);
-            if(tab==1){
+            if(tab==3) DemoPanel();
+            else if(tab==1){
                 GUI.enabled=!game.escortDone && game.escortDue==0 && !game.queued;
                 game.region=GUILayout.Toolbar(game.region,Places);
                 GUILayout.Label($"{Contracts[game.region]} · {game.Duration/4}일 · 2~3명");

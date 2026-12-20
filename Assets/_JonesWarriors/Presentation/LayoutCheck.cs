@@ -39,6 +39,8 @@ namespace JohnsWarriors.Presentation
                 yield return Snapshot("camp");
                 tab=1;
                 yield return Snapshot("dispatch");
+                tab=3;
+                yield return Snapshot("demo");
                 ok &= Screen.width==size.x && Screen.height==size.y;
                 ok &= UiWidth>=1023 && UiHeight>=719;
                 Debug.Log($"JW UI {Screen.width}x{Screen.height} {UiWidth:F1} {UiHeight:F1}");

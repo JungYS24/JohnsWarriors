@@ -232,6 +232,23 @@ public static class SpikeBuild
         var imported=SaveService.Upgrade(sparse,1);
         if(imported.clock.Slot!=3 || imported.economy.cash!=123 || imported.pending.Count!=0 ||
            imported.team[2].partner!=3 || imported.left.Length!=5) throw new System.Exception("old roster");
+        var demo=new SimulationRunner{interactive=true,queued=true,pauses=Pause.User};
+        demo.AdvanceToDecision(30);
+        if(!demo.Away(0) || demo.pending.Count!=1) throw new System.Exception("demo departure");
+        demo.Decide(true);
+        demo.AdvanceToDecision(30);
+        if(!demo.InCombat) throw new System.Exception("demo encounter");
+        while(demo.InCombat) demo.StepRound();
+        demo.AdvanceToDecision(30);
+        demo.AdvanceToDecision(30);
+        if(demo.report.Margin!=198 || demo.report.Cost!=102 || demo.report.mealsReturned!=2 ||
+           demo.economy.cash!=943 || !demo.Order(false)) throw new System.Exception("demo settlement");
+        SaveService.Save(file+".demo",demo);
+        demo=SaveService.Load(file+".demo",out backup);
+        demo.AdvanceToDecision(30);
+        if(!demo.reinvested || demo.economy.swords!=1 || demo.economy.cash!=918 || demo.report.Margin!=198)
+            throw new System.Exception("demo reinvestment");
+        Debug.Log("JW DEMO PASS");
         Debug.Log("JW REPEAT AND LEGACY ROSTER PASS");
         Debug.Log("JW REGIONS EXIT ROUND MIGRATION PASS");
         Debug.Log("JW DECISIONS PASS");

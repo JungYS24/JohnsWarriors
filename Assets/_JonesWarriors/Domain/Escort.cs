@@ -40,11 +40,7 @@ namespace JohnsWarriors.Domain
         public bool Dispatch()
         {
             var ids=Squad;
-            if(escortDue!=0 || escortDone || clock.Slot!=1 || ids.Length<2 || ids.Length>3) return false;
-            foreach(int i in ids){
-                var m=team[i];
-                if(left[i] || (region==2 && relations.trust[i]<40) || m.treatment || m.hp<=0 || m.fatigue>=90 || relations.trust[i]<20) return false;
-            }
+            if(escortDue!=0 || escortDone || clock.Slot!=1 || DepartureProblem()!="") return false;
             int stock=Duration*ids.Length+8;
             if(economy.cash<Toll || !economy.Post(Contract+":start",AdvancePay-Toll,-stock,-1)) return false;
             queued=dispatchFailed=false;
@@ -57,8 +53,14 @@ namespace JohnsWarriors.Domain
 
         void Resolve(int tick)
         {
-            if(tick==forgeDue && economy.Post("sword:"+tick,0,swords:1)) forgeDue=0;
-            if(tick==lodgeDue && economy.Post("beds:"+tick,0,beds:5)) lodgeDue=0;
+            if(tick==forgeDue && economy.Post("sword:"+tick,0,swords:1)){
+                forgeDue=0;
+                if(firstWinTick>0 && tick-4>=firstWinTick) reinvested=true;
+            }
+            if(tick==lodgeDue && economy.Post("beds:"+tick,0,beds:5)){
+                lodgeDue=0;
+                if(firstWinTick>0 && tick-8>=firstWinTick) reinvested=true;
+            }
             if(escortDue==0) return;
             if(region==0 && tick==escortDue-7) Record("E07",riskInspection?"검문 거절":"통행료 납부 완료");
             if(recall && (result==Outcome.Pending || result==Outcome.Won)) result=Outcome.Withdrawn;
@@ -71,6 +73,9 @@ namespace JohnsWarriors.Domain
             bool win=result==Outcome.Won;
             if(tick%4!=0 || (tick<escortDue && (win || result==Outcome.Pending))) return;
             if(!economy.Post(Contract+":return",win?Balance:-AdvancePay,supplies,mandatory:true)) return;
+            report=Estimate((tick-escortDue+Duration)/4,result);
+            report.mealsReturned=supplies/4;
+            if(win && firstWinTick==0) firstWinTick=tick;
             supplies=escortDue=0;
             escortDone=true;
             if(region==0) relations.Change(Contract,-1,-1,win?8:-8);
