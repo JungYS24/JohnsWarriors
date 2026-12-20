@@ -1,3 +1,4 @@
+using JohnsWarriors.Domain;
 using UnityEngine;
 
 namespace JohnsWarriors.Presentation
@@ -6,6 +7,21 @@ namespace JohnsWarriors.Presentation
     {
         public Texture2D sheet, campArt, passArt;
         public SpriteRenderer scenery;
+        public Texture2D[] poses;
+        readonly Sprite[,] frames=new Sprite[12,6];
+        readonly float[] stride=new float[10];
+
+        void Walk(int i,float distance)
+        {
+            if(game.pauses!=Pause.None) return;
+            if(distance<=.0001f){
+                actors[i].sprite=frames[i,0];
+                return;
+            }
+            stride[i]=(stride[i]+distance)%1.6f;
+            int step=(int)(stride[i]/.4f);
+            actors[i].sprite=frames[i,step==0?1:step==2?2:0];
+        }
         readonly SpriteRenderer[] actors=new SpriteRenderer[12];
         readonly SpriteRenderer[] shadows=new SpriteRenderer[12];
         Sprite camp, pass;
@@ -27,8 +43,9 @@ namespace JohnsWarriors.Presentation
             pass=Backdrop(passArt);
             scenery.sprite=camp;
             scenery.sortingOrder=-2000;
-            var cells=new Sprite[6];
-            for(int i=0;i<6;i++) cells[i]=SheetCell(sheet,i);
+            var cells=new Sprite[6,6];
+            for(int i=0;i<6;i++)
+                for(int f=0;f<6;f++) cells[i,f]=SheetCell(f==0?sheet:poses[f-1],i);
             var mask=new Texture2D(64,64,TextureFormat.RGBA32,false);
             for(int y=0;y<64;y++) for(int x=0;x<64;x++){
                 float edge=Mathf.Clamp01(1-new Vector2(x-31.5f,y-31.5f).magnitude/32);
@@ -41,7 +58,8 @@ namespace JohnsWarriors.Presentation
                 if(i>=10) beasts[i-10]=root;
                 var actor=root.GetComponent<SpriteRenderer>() ?? root.gameObject.AddComponent<SpriteRenderer>();
                 int cell=i>=10?i-6:i%5==3?3:(int)game.team[i%5].job;
-                actor.sprite=cells[cell];
+                for(int f=0;f<6;f++) frames[i,f]=cells[cell,f];
+                actor.sprite=frames[i,0];
                 actors[i]=actor;
                 var shadow=new GameObject("Footprint").AddComponent<SpriteRenderer>();
                 shadow.transform.SetParent(root,false);

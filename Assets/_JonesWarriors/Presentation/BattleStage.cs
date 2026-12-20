@@ -19,15 +19,62 @@ namespace JohnsWarriors.Presentation
         static readonly string[] Contracts={"상단 호송","사무소 물자 회수","초급 마물 조사"};
         static readonly string[] Strategies={"안전","균형","성과"};
 
+        const float Beat=.56f;
+        readonly System.Collections.Generic.List<(int actor,int target,int damage,int hp)> actions=new();
+        readonly int[] shownHp=new int[7];
+        SimulationRunner playback;
+        int beatIndex;
+        bool Playing => playback==game && beatIndex<actions.Count;
+        int Health(int id) => id<5?game.team[id].hp:game.enemy[id-5];
+
+        void BeginRound()
+        {
+            playback=game;
+            actions.Clear();
+            beatIndex=0;
+            phase=0;
+            for(int i=0;i<7;i++) shownHp[i]=Health(i);
+            game.OnAction=(a,b,d)=>actions.Add((a,b,d,Health(b)));
+            try { game.StepRound(); }
+            finally { game.OnAction=null; }
+        }
+
+        void Animate(int id, int index, Vector3 pos, float facing)
+        {
+            var actor=actors[index];
+            int frame=0;
+            actor.color=Color.white;
+            if(Playing){
+                var action=actions[beatIndex];
+                float t=phase/Beat;
+                if(id==action.actor){
+                    frame=t<.36f?3:t<.82f?4:0;
+                    pos.x+=facing*.6f*Mathf.Sin(t*Mathf.PI);
+                }
+                if(id==action.target && t>=.36f){
+                    shownHp[id]=action.hp;
+                    if(action.damage>0 && t<.92f){
+                        frame=5;
+                        pos.x-=facing*.24f*Mathf.Sin((t-.36f)*5.6f);
+                    } else if(action.damage<=0) actor.color=new Color(.62f,1,.83f);
+                }
+            }
+            actor.sprite=frames[index,frame];
+            actor.transform.position=pos;
+            actor.transform.rotation=Quaternion.Euler(0,0,shownHp[id]<=0 && frame!=5 ? 75*facing : 0);
+        }
+
         bool ShowBattle()
         {
-            if(!game.InCombat){
+            if(!game.InCombat && !Playing){
                 if(staging){
                     view.transform.position=baseCamera;
                     view.orthographicSize=baseZoom;
                     for(int i=0;i<5;i++){
                         crew[i].position=basePositions[i];
                         crew[i].rotation=Quaternion.identity;
+                        actors[i].color=Color.white;
+                        actors[i].sprite=frames[i,0];
                         crew[i].localScale=Vector3.one;
                     }
                     foreach(var b in beasts) b.gameObject.SetActive(false);
@@ -38,56 +85,58 @@ namespace JohnsWarriors.Presentation
             if(!staging){
                 staging=true;
                 phase=0;
+                for(int i=0;i<7;i++) shownHp[i]=Health(i);
                 baseCamera=view.transform.position;
                 baseZoom=view.orthographicSize;
                 for(int i=0;i<5;i++) basePositions[i]=crew[i].position;
                 view.transform.position=new Vector3(0,0,-10);
                 view.orthographicSize=4.4f;
             }
-            if(game.pauses==Pause.Combat) phase+=Time.deltaTime*clock.speed;
+            if((game.pauses & ~Pause.Combat)==Pause.None){
+                phase+=Time.deltaTime*clock.speed;
+                if(Playing && phase>=Beat){
+                    var done=actions[beatIndex++];
+                    shownHp[done.target]=done.hp;
+                    phase=0;
+                }
+                if(!Playing && phase>=.65f && game.InCombat) BeginRound();
+            }
             var ids=game.Squad;
             for(int i=0;i<5;i++) crew[i].gameObject.SetActive(game.party[i]);
-            float swing=Mathf.Sin(Mathf.Clamp01((phase-.86f)*2)*Mathf.PI);
+            float width=Mathf.Min(1,view.aspect/1.6f);
             for(int k=0;k<ids.Length;k++){
                 int i=ids[k];
-                bool up=game.team[i].hp>0;
-                float strike=Mathf.Sin(Mathf.Clamp01((phase-.1f-k*.17f)*2.5f)*Mathf.PI);
                 actors[i].flipX=false;
-                crew[i].localScale=Vector3.one*1.28f;
-                crew[i].position=new Vector3((-1.55f-k*2.05f)*Mathf.Min(1,view.aspect/1.6f)+(up?strike*.8f:0),
-                    -1.85f+(k%2)*.48f+(up?.18f*strike:0),0);
-                crew[i].rotation=Quaternion.Euler(0,0,up?-strike*7+4*swing:80);
+                crew[i].localScale=Vector3.one*1.28f*width;
+                Animate(i,i,new Vector3((-1.55f-k*2.05f)*width,-1.85f+(k%2)*.48f,0),1);
             }
             for(int i=0;i<2;i++){
-                beasts[i].gameObject.SetActive(game.enemy[i]>0);
-                beasts[i].localScale=Vector3.one*1.56f;
-                beasts[i].position=new Vector3((2.05f+2.7f*i)*Mathf.Min(1,view.aspect/1.6f)-swing*.65f,-1.82f+i*.5f,0);
-                beasts[i].rotation=Quaternion.Euler(0,0,6*swing-6*Mathf.Sin(Mathf.Clamp01((phase-.45f)*2)*Mathf.PI));
-            }
-            if(phase>=1.6f && game.pauses==Pause.Combat){
-                phase=0;
-                game.StepRound();
+                bool impact=Playing && actions[beatIndex].target==5+i;
+                beasts[i].gameObject.SetActive(shownHp[5+i]>0 || impact);
+                beasts[i].localScale=Vector3.one*1.56f*width;
+                Animate(i+5,i+10,new Vector3((2.05f+2.7f*i)*width,-1.82f+i*.5f,0),-1);
             }
             return true;
         }
 
         void BattlePanel()
         {
-            GUILayout.BeginArea(new Rect(Screen.width/2-195,98,390,113),GUI.skin.box);
-            GUILayout.Label($"{Places[game.region]}  /  {Contracts[game.region]}     제 {game.rounds+1} 라운드 · 최대 12");
+            GUILayout.BeginArea(new Rect(UiWidth/2-195,98,390,113),GUI.skin.box);
+            GUILayout.Label($"{Places[game.region]}  /  {Contracts[game.region]}     제 {(Playing?game.rounds:game.rounds+1)} 라운드 · 최대 12");
             game.policy=(Policy)GUILayout.Toolbar((int)game.policy,Strategies);
             if(GUILayout.Button(game.recall?"철수 요청 완료":"다음 라운드에 철수")) game.recall=true;
             GUILayout.EndArea();
-            GUILayout.BeginArea(new Rect(14,Screen.height-133,260,126),GUI.skin.box);
+            GUILayout.BeginArea(new Rect(14,UiHeight-133,260,126),GUI.skin.box);
             foreach(int i in game.Squad){
                 var m=game.team[i];
-                GUILayout.Label($"#{i+1} {Jobs[(int)m.job]}   체력 {m.hp}/{m.maxHp}   렌 {m.ren}");
+                GUILayout.Label($"#{i+1} {Jobs[(int)m.job]}   체력 {shownHp[i]}/{m.maxHp}   렌 {m.ren}");
             }
-            GUILayout.Label($"적 체력   ① {Mathf.Max(0,game.enemy[0])}   ② {Mathf.Max(0,game.enemy[1])}");
+            GUILayout.Label($"적 체력   ① {Mathf.Max(0,shownHp[5])}   ② {Mathf.Max(0,shownHp[6])}");
             GUILayout.EndArea();
-            GUILayout.BeginArea(new Rect(Screen.width-310,Screen.height-160,300,150),GUI.skin.box);
-            if(game.battle.Count==0) GUILayout.Label("전투 개시  ·  작전 방침을 선택하세요");
-            for(int i=Mathf.Max(0,game.battle.Count-5);i<game.battle.Count;i++) GUILayout.Label(game.battle[i]);
+            GUILayout.BeginArea(new Rect(UiWidth-310,UiHeight-160,300,150),GUI.skin.box);
+            int visible=game.battle.Count-(Playing?actions.Count-beatIndex-1:0);
+            if(visible==0) GUILayout.Label("전투 개시  ·  작전 방침을 선택하세요");
+            for(int i=Mathf.Max(0,visible-5);i<visible;i++) GUILayout.Label(game.battle[i]);
             GUILayout.EndArea();
         }
 

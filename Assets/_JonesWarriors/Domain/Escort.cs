@@ -101,6 +101,9 @@ namespace JohnsWarriors.Domain
             if(result!=Outcome.Pending) pauses &= ~Pause.Combat;
         }
 
+        // A transient presentation hook. Actor indices 5 and 6 are the two enemies.
+        [NonSerialized] public Action<int,int,int> OnAction;
+
         Outcome Fight()
         {
             int[] ids=Squad;
@@ -127,6 +130,7 @@ namespace JohnsWarriors.Domain
                         if(guard[target]) hit=Math.Max(1,Round(hit*.7));
                         guard[target]=false;
                         victim.hp=Math.Max(0,victim.hp-hit);
+                        OnAction?.Invoke(i,target,hit);
                         battle.Add($"{r}회 적 {i-4} > #{target+1} -{hit}");
                         continue;
                     }
@@ -136,6 +140,7 @@ namespace JohnsWarriors.Domain
                     if(m.job==Job.Warrior && other>=0 && m.ren>=8 && team[other].hp*5<=team[other].maxHp*2){
                         m.ren-=8;
                         guard[other]=true;
+                        OnAction?.Invoke(i,other,0);
                         battle.Add($"{r}회 #{i+1} 수호 #{other+1}");
                         continue;
                     }
@@ -143,6 +148,7 @@ namespace JohnsWarriors.Domain
                     if(m.job==Job.Priest && m.ren>=12 && ally.hp*5<=ally.maxHp*3){
                         m.ren-=12;
                         ally.hp=Math.Min(ally.maxHp,ally.hp+Round(m.stats[2]*1.2+5));
+                        OnAction?.Invoke(i,target,-1);
                         battle.Add($"{r}회 #{i+1} 치유 #{target+1}");
                         if(i!=target) Help(target,i);
                         continue;
@@ -153,6 +159,7 @@ namespace JohnsWarriors.Domain
                     double power=m.job==Job.Warrior?m.stats[0]*1.2:m.job==Job.Priest?m.stats[2]*.7:m.stats[1]*(aim?1.5:1);
                     int damage=Math.Max(1,Round(power+3-(f==0?5:3)));
                     enemy[f]-=damage;
+                    OnAction?.Invoke(i,5+f,damage);
                     battle.Add($"{r}회 #{i+1} > 적 {f+1} -{damage}");
                     if(enemy.All(h=>h<=0)) return Outcome.Won;
                 }

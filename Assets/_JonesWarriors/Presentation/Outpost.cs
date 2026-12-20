@@ -59,15 +59,29 @@ namespace JohnsWarriors.Presentation
             }
         }
 
+        bool OverPanel(Vector2 position)
+        {
+            var p=new Vector2(position.x,Screen.height-position.y)/UiScale;
+            return p.x>=UiWidth-310 || p.y<=62 || (p.x<560 && p.y<95) ||
+                   (selected>=0 && p.x<455 && p.y<=177);
+        }
+
+        float MapX(float x)
+        {
+            float right=Mathf.Clamp(6*view.aspect*(1-620/UiWidth)-1.25f,1.6f,6.1f);
+            return Mathf.Lerp(-6.6f,right,Mathf.InverseLerp(-7.1f,6.1f,x));
+        }
+
         void Update()
         {
-            game.Advance(Time.deltaTime, slotSeconds);
+            if(!Playing) game.Advance(Time.deltaTime, slotSeconds);
             if(ShowBattle()) return;
             if(game.pending.Count==0){
-            Navigate(new Vector3(Input.GetAxisRaw("Horizontal"),0,Input.GetAxisRaw("Vertical")),
-                Time.deltaTime, Input.mouseScrollDelta.y);
-            if (Input.GetMouseButtonDown(0) && Input.mousePosition.x < Screen.width-310 && (Input.mousePosition.y < Screen.height - 175 || Input.mousePosition.x > 460 && Input.mousePosition.y < Screen.height - 70))
-                SelectAt(view.ScreenPointToRay(Input.mousePosition));
+                bool overlay=OverPanel(Input.mousePosition);
+                Navigate(new Vector3(Input.GetAxisRaw("Horizontal"),0,Input.GetAxisRaw("Vertical")),
+                    Time.deltaTime,overlay?0:Input.mouseScrollDelta.y);
+                if(Input.GetMouseButtonDown(0) && !overlay)
+                    SelectAt(view.ScreenPointToRay(Input.mousePosition));
             }
             for (int i=0;i<crew.Length;i++)
             {
@@ -85,13 +99,17 @@ namespace JohnsWarriors.Presentation
                         int first=Mathf.Min(i,m.partner);
                         goal=new Vector3(first*2.3f-5+(i==first?-.95f:.95f),-1.75f,0);
                     }
-                    if(game.pauses==Pause.None){
+                    goal.x=MapX(goal.x);
+                    if(clock.completed==0 && clock.elapsed==0) unit.position=goal;
+                    if(game.pauses==Pause.None && clock.speed>0){
                         if(Mathf.Abs(goal.x-unit.position.x)>.05f) actors[i].flipX=goal.x<unit.position.x;
                         else if(m.partner>=0) actors[i].flipX=i>m.partner;
+                        var previous=unit.position;
                         unit.position=Vector3.MoveTowards(unit.position,goal,Time.deltaTime*clock.speed*3);
+                        Walk(i,Vector3.Distance(previous,unit.position));
                     }
                 }
-                unit.localScale = Vector3.one * (selected == i ? 1.18f : 1);
+                unit.localScale = Vector3.one * (selected == i ? 1.12f : 1);
                 float x = (i%5-2)*2.5f + Mathf.Sin((float)(clock.elapsed / slotSeconds * Mathf.PI * 4)+i);
                 if(smoke) unit.position=new Vector3(x,(i<5?-1:1)*(clock.elapsed<slotSeconds/4?1.5f:-1.5f)-.7f,0);
             }
@@ -118,7 +136,12 @@ namespace JohnsWarriors.Presentation
 
         System.Collections.IEnumerator Start()
         {
+            if(System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwLayout")){
+                yield return CheckLayout();
+                yield break;
+            }
             if(System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwCampaign")){
+                Time.captureFramerate=60;
                 game.clock.speed=0;
                 game.queued=true;
                 yield return null;
@@ -141,12 +164,24 @@ namespace JohnsWarriors.Presentation
                 CaptureView("battle");
                 yield return null;
                 valid &= scenery.sprite==pass && staging && beasts[0].gameObject.activeSelf;
-                while(game.InCombat) game.StepRound();
+                game.clock.speed=3;
+                bool windup=false, strike=false, hurt=false;
+                for(int frame=0;(game.InCombat || Playing) && frame<1200;frame++){
+                    yield return null;
+                    for(int i=0;i<12;i++){
+                        windup |= actors[i].sprite==frames[i,3];
+                        strike |= actors[i].sprite==frames[i,4];
+                        hurt |= actors[i].sprite==frames[i,5];
+                    }
+                }
+                Debug.Log($"JW playback {windup} {strike} {hurt} ready={valid} rounds={game.rounds} playing={Playing} combat={game.InCombat}");
+                valid &= windup && strike && hurt;
+                valid &= !game.InCombat && !Playing && game.rounds>0;
                 game.Advance(0,30);
                 game.clock.speed=0;
                 yield return null;
                 valid &= crew[0].gameObject.activeSelf && game.escortDone && game.economy.cash==943;
-                Debug.Log($"JW CAMPAIGN {valid}");
+                Debug.Log($"JW CAMPAIGN {valid} cash={game.economy.cash} day={clock.Day} done={game.escortDone}");
                 UnityEngine.Application.Quit(valid?0:1);
                 yield break;
             }
@@ -185,8 +220,13 @@ namespace JohnsWarriors.Presentation
             UnityEngine.Application.Quit(ok?0:1);
         }
 
+        float UiScale => Mathf.Min(Screen.width/1024f,Screen.height/720f);
+        float UiWidth => Screen.width/UiScale;
+        float UiHeight => Screen.height/UiScale;
+
         void OnGUI()
         {
+            GUI.matrix=Matrix4x4.Scale(new Vector3(UiScale,UiScale,1));
             ApplyTheme();
             GUILayout.BeginArea(new Rect(12,12,760,48),GUI.skin.box);
             GUILayout.BeginHorizontal();
@@ -196,8 +236,10 @@ namespace JohnsWarriors.Presentation
                     if(i==0) game.pauses|=Pause.User;
                     else { game.pauses &= ~Pause.User; clock.speed=i; }
                 }
+            GUI.enabled=!Playing;
             if(GUILayout.Button("저장")) Store(true);
             if(GUILayout.Button("불러오기")) Store(false);
+            GUI.enabled=true;
             GUILayout.Label(selected<0?"용병 선택":$"용병 #{selected+1:00}",GUILayout.Width(100));
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
@@ -207,10 +249,10 @@ namespace JohnsWarriors.Presentation
                 notice="";
             }
             if(notice.Length>0) GUI.Box(new Rect(12,178,280,32),notice);
-            if(game.InCombat){ BattlePanel(); return; }
+            if(game.InCombat || Playing){ BattlePanel(); return; }
             if(game.pending.Count>0){
                 var d=game.pending[0];
-                GUILayout.BeginArea(new Rect(Screen.width/2-190,Screen.height/2-70,380,140),GUI.skin.box);
+                GUILayout.BeginArea(new Rect(UiWidth/2-190,UiHeight/2-70,380,140),GUI.skin.box);
                 GUILayout.Label(d.code+"   "+d.prompt);
                 GUI.enabled=d.code!="E01" || game.economy.cash>=15;
                 if(GUILayout.Button(d.accept)) game.Decide(true);
@@ -221,8 +263,9 @@ namespace JohnsWarriors.Presentation
             }
             var e=game.economy;
             GUI.Box(new Rect(12,64,440,26),$"실링 {e.cash}   채무 {e.debt}   식량 {e.rations/4f:0.##}   약품 {e.medicine}");
-            GUILayout.BeginArea(new Rect(Screen.width-305,70,295,Screen.height-75),GUI.skin.box);
-            tab=GUILayout.Toolbar(tab,new[]{"거점","파견","기록"});
+            GUILayout.BeginArea(new Rect(UiWidth-305,70,295,UiHeight-75),GUI.skin.box);
+            int nextTab=GUILayout.Toolbar(tab,new[]{"거점","파견","기록"});
+            if(nextTab!=tab){ tab=nextTab; scroll=Vector2.zero; confirm=-1; }
             scroll=GUILayout.BeginScrollView(scroll);
             if(tab==1){
                 GUI.enabled=!game.escortDone && game.escortDue==0 && !game.queued;
@@ -232,7 +275,7 @@ namespace JohnsWarriors.Presentation
                 for(int i=0;i<5;i++){
                     if(game.left[i]) continue;
                     var unit=game.team[i];
-                    game.party[i]=GUILayout.Toggle(game.party[i],$"#{i+1} {Jobs[(int)unit.job]}  HP {unit.hp}  피로 {unit.fatigue}");
+                    game.party[i]=GUILayout.Toggle(game.party[i],$"{(game.party[i]?"편성":"대기")}   #{i+1} {Jobs[(int)unit.job]}  HP {unit.hp}  피로 {unit.fatigue}",GUI.skin.button);
                 }
 
                 GUI.enabled=true;

@@ -19,7 +19,7 @@ public static class SpikeBuild
         importer.npotScale=TextureImporterNPOTScale.None;
         importer.textureCompression=TextureImporterCompression.Uncompressed;
         importer.wrapMode=TextureWrapMode.Clamp;
-        importer.alphaIsTransparency=name=="Roster";
+        importer.alphaIsTransparency=name!="Camp" && name!="Pass";
         importer.mipmapEnabled=true;
         importer.filterMode=FilterMode.Trilinear;
         importer.SaveAndReimport();
@@ -31,6 +31,10 @@ public static class SpikeBuild
         var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
         var camp=new GameObject("Outpost").AddComponent<Outpost>();
         camp.sheet=Art("Roster");
+        camp.poses=new[]{Art("StrideA"),Art("StrideB"),Art("Windup"),Art("Strike"),Art("Hurt")};
+        foreach(var tex in camp.poses)
+            if(tex.width!=camp.sheet.width || tex.height!=camp.sheet.height)
+                throw new System.Exception("Frame atlas grid mismatch");
         camp.campArt=Art("Camp");
         camp.passArt=Art("Pass");
         camp.view=new GameObject("Main Camera").AddComponent<Camera>();

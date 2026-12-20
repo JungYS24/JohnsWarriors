@@ -25,3 +25,8 @@ WASD와 방향키로 이동하고 휠로 확대한다. 용병을 선택해 상�
     & "C:/Program Files/Unity/Hub/Editor/6000.3.11f1/Editor/Unity.exe" -batchmode -nographics -quit -projectPath . -executeMethod SpikeBuild.Run -logFile Logs/verify.log
 
 Windows 플레이어에 -batchmode -jwSmoke 또는 -batchmode -jwCampaign을 전달한다. 두 검사는 자동 종료한다. 한글은 Windows 맑은 고딕을 우선 사용한다. 거점과 전투는 직교 카메라와 2D SpriteRenderer를 사용한다. Art/Roster.png의 3열 2행 투명 시트와 Camp.png, Pass.png를 Play 진입 시 연결한다. 인물의 발 위치로 깊이를 정하고 거점 카메라 이동 시 배경에 시차를 준다.
+
+## 프레임 애니메이션과 화면 검사
+거점 이동 거리에 맞춰 두 걸음과 기본 자세를 번갈아 표시한다. 전투에서는 행동 순서에 따라 준비, 타격, 피격을 재생한다. 동작 재생 중에는 저장과 불러오기가 잠시 비활성화된다.
+
+Windows 플레이어를 창 모드에서 -jwLayout -screen-fullscreen 0 인수로 실행하면 해상도별 화면과 선택 좌표를 검사한다. -logFile로 지정한 로그 폴더에 UI-해상도-화면.png를 만든다. 표시 가능한 최대 해상도가 1920×1080 이상인 환경에서 검사한다.
