@@ -39,7 +39,7 @@ namespace JohnsWarriors.Presentation
         void SetupSprites()
         {
             korean=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR"},15);
-            camp=Backdrop(campArt);
+            camp=new GuildHall().Build();
             pass=Backdrop(passArt);
             scenery.sprite=camp;
             scenery.sortingOrder=-2000;
@@ -117,10 +117,9 @@ namespace JohnsWarriors.Presentation
         {
             scenery.sprite=staging?pass:camp;
             float size=view.orthographicSize;
-            float scale=Mathf.Max(staging?size/6:1.05f,2*size*view.aspect/scenery.sprite.bounds.size.x);
+            float scale=staging?Mathf.Max(size/6,2*size*view.aspect/pass.bounds.size.x):1;
             scenery.transform.localScale=Vector3.one*scale;
-            var pan=view.transform.position;
-            scenery.transform.position=staging?Vector3.forward:new Vector3(pan.x*.18f,pan.y*.18f,1);
+            scenery.transform.position=Vector3.forward;
             for(int i=0;i<actors.Length;i++){
                 var a=actors[i];
                 if(!a.gameObject.activeSelf) continue;

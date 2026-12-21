@@ -43,15 +43,6 @@ namespace JohnsWarriors.Presentation
             } catch(System.Exception e){ notice=e is System.NotSupportedException?"지원하지 않는 저장 버전":"저장 파일 또는 경로를 확인하세요"; }
         }
 
-        void Navigate(Vector3 move, float seconds, float zoom)
-        {
-            float size=view.orthographicSize=Mathf.Clamp(view.orthographicSize-zoom,3,6);
-            var p=view.transform.position+new Vector3(move.x,move.z,0).normalized*(8*seconds);
-            float dx=Mathf.Max(0,(camp.bounds.size.x*1.05f/2-size*view.aspect)/.82f);
-            float dy=(6.3f-size)/.82f;
-            view.transform.position=new Vector3(Mathf.Clamp(p.x,-dx,dx),Mathf.Clamp(p.y,-dy,dy),-10);
-        }
-
         void SelectAt(Ray ray)
         {
             selected=-1;
@@ -67,14 +58,8 @@ namespace JohnsWarriors.Presentation
         bool OverPanel(Vector2 position)
         {
             var p=new Vector2(position.x,Screen.height-position.y)/UiScale;
-            return p.x>=UiWidth-310 || p.y<=62 || (p.x<560 && p.y<95) ||
+            return p.y>=UiHeight-36 || p.x>=UiWidth-310 || p.y<=62 || (p.x<560 && p.y<95) ||
                    (selected>=0 && p.x<455 && p.y<=177);
-        }
-
-        float MapX(float x)
-        {
-            float right=Mathf.Clamp(6*view.aspect*(1-620/UiWidth)-1.25f,1.6f,6.1f);
-            return Mathf.Lerp(-6.6f,right,Mathf.InverseLerp(-7.1f,6.1f,x));
         }
 
         void Update()
@@ -85,44 +70,20 @@ namespace JohnsWarriors.Presentation
             }
             if(!Playing) game.Advance(Time.deltaTime, slotSeconds);
             if(ShowBattle()) return;
-            if(game.pending.Count==0){
-                bool overlay=OverPanel(Input.mousePosition);
-                Navigate(new Vector3(Input.GetAxisRaw("Horizontal"),0,Input.GetAxisRaw("Vertical")),
-                    Time.deltaTime,overlay?0:Input.mouseScrollDelta.y);
-                if(Input.GetMouseButtonDown(0) && !overlay)
-                    SelectAt(view.ScreenPointToRay(Input.mousePosition));
-            }
-            for (int i=0;i<crew.Length;i++)
-            {
-                var unit = crew[i];
-                bool newlyShown=!unit.gameObject.activeSelf;
-                if(!smoke) unit.gameObject.SetActive(i<game.team.Length && !game.left[i] && !game.Away(i));
-                if(!unit.gameObject.activeSelf) continue;
+            MapInput();
+            for(int i=0;i<crew.Length;i++){
+                var unit=crew[i];
                 if(!smoke){
-                    var m=game.team[i];
-                    float lane=m.activity switch {
-                        Activity.Train=>-3, Activity.Rest=>1, Activity.Treat=>2,
-                        Activity.Talk=>-1, Activity.Eat=>-1.6f, _=>-1
-                    };
-                    var goal=new Vector3(lane+(i%5-2)*2.05f,-2.25f+(i%2)*1.55f-i/5*2.5f,0);
-                    if(m.partner>=0){
-                        int first=Mathf.Min(i,m.partner);
-                        goal=new Vector3(first%5*2.3f-5+(i==first?-.95f:.95f),-1.75f-first/5*2.3f,0);
-                    }
-                    goal.x=MapX(goal.x);
-                    if((clock.completed==0 && clock.elapsed==0) || (i>=5 && newlyShown)) unit.position=goal;
-                    if(game.pauses==Pause.None && clock.speed>0){
-                        if(Mathf.Abs(goal.x-unit.position.x)>.05f) actors[i].flipX=goal.x<unit.position.x;
-                        else if(m.partner>=0) actors[i].flipX=i>m.partner;
-                        var previous=unit.position;
-                        unit.position=Vector3.MoveTowards(unit.position,goal,Time.deltaTime*clock.speed*3);
-                        Walk(i,Vector3.Distance(previous,unit.position));
-                    }
+                    bool here=i<game.team.Length && !game.left[i] && !game.Away(i);
+                    unit.gameObject.SetActive(here);
+                    if(here) MoveResident(i);
+                    else if(routes[i]!=null) routes[i].present=false;
+                    continue;
                 }
-                unit.localScale = Vector3.one * (selected == i ? 1.12f : 1);
                 float x = (i%5-2)*2.5f + Mathf.Sin((float)(clock.elapsed / slotSeconds * Mathf.PI * 4)+i);
-                if(smoke) unit.position=new Vector3(x,(i<5?-1:1)*(clock.elapsed<slotSeconds/4?1.5f:-1.5f)-.7f,0);
+                unit.position=new Vector3(x,(i<5?-1:1)*(clock.elapsed<slotSeconds/4?1.5f:-1.5f)-.7f,0);
             }
+            displayed=game;
         }
 
         void CaptureView(string name)
@@ -212,10 +173,10 @@ namespace JohnsWarriors.Presentation
             timer.Stop();
             Debug.Log($"JW 120 renders {timer.Elapsed.TotalMilliseconds/120:F3} ms/call");
             var origin=view.transform.position;
-            Navigate(Vector3.right, .5f, 100);
-            bool controls=view.orthographicSize==3 && view.transform.position==origin+4*Vector3.right;
-            Navigate(Vector3.left,.5f,-100);
-            controls &= view.orthographicSize==6 && view.transform.position==origin;
+            Navigate(Vector2.right,.5f,100,MapCenter*UiScale,false);
+            bool controls=magnification==4 && focus.x>0;
+            Navigate(Vector2.zero,0,-100,MapCenter*UiScale,false);
+            controls &= magnification==1 && view.transform.position==origin;
             Physics.SyncTransforms();
             for(int i=0;i<crew.Length;i++){
                 SelectAt(view.ViewportPointToRay(view.WorldToViewportPoint(crew[i].position+Vector3.up)));
@@ -271,6 +232,7 @@ namespace JohnsWarriors.Presentation
                 GUILayout.EndArea();
                 return;
             }
+            HouseLabels();
             var e=game.economy;
             GUI.Box(new Rect(12,64,440,26),$"실링 {e.cash}   채무 {e.debt}   식량 {e.rations/4f:0.##}   약품 {e.medicine}");
             GUILayout.BeginArea(new Rect(UiWidth-305,70,295,UiHeight-75),GUI.skin.box);

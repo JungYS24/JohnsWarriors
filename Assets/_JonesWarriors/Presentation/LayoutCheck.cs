@@ -48,17 +48,38 @@ namespace JohnsWarriors.Presentation
                 Debug.Log($"JW UI {Screen.width}x{Screen.height} {UiWidth:F1} {UiHeight:F1}");
             }
             clock.speed=1;
-            crew[0].position+=Vector3.left*2;
-            bool stepA=false,stepB=false;
+            game.team[0].activity=Activity.Treat;
+            bool stepA=false,stepB=false,hall=false,stairs=false;
             Time.captureFramerate=60;
-            for(int n=0;n<50;n++){
+            for(int n=0;n<540;n++){
                 yield return null;
                 stepA|=actors[0].sprite==frames[0,1];
                 stepB|=actors[0].sprite==frames[0,2];
-                if(n==2) yield return Snapshot("walk");
+                var pos=crew[0].position;
+                hall |= Mathf.Abs(pos.x)<4 && pos.y==Deck(1);
+                if(!stairs && routes[0].flight==2 && pos.y>.3f){
+                    stairs=true;
+                    yield return Snapshot("walk");
+                    game.pauses=Pause.User;
+                    var stopped=crew[0].position;
+                    yield return null;
+                    ok &= stopped==crew[0].position;
+                    game.pauses=Pause.None;
+                }
             }
             Debug.Log($"JW stride {stepA} {stepB}");
-            ok &= stepA && stepB;
+            Debug.Log($"JW route hall={hall} stairs={stairs} end={crew[0].position} prior={ok}");
+            ok &= hall && stairs && stepA && stepB && routes[0].floor==2 && crew[0].position.x==8.5f;
+            var center=MapCenter*UiScale;
+            Navigate(Vector2.zero,0,4,center,true);
+            Navigate(Vector2.zero,0,0,center+new Vector2(50,50),true);
+            ok &= focus.x<0 && focus.y<0;
+            Navigate(Vector2.zero,0,-100,center,false);
+            ok &= focus==Vector2.zero && magnification==1;
+            magnification=2.5f;
+            focus=crew[0].position;
+            yield return Snapshot("zoom");
+            magnification=1;
             tab=0;
             game=new SimulationRunner();
             game.Order(true);
@@ -70,6 +91,7 @@ namespace JohnsWarriors.Presentation
             game.clock.speed=0;
             tab=4;
             yield return Snapshot("expanded");
+            for(int i=5;i<10;i++) ok &= crew[i].position!=crew[i-1].position;
             tab=0;
             game.interactive=true;
             game.region=2;
