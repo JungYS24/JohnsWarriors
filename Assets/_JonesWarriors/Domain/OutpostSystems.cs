@@ -57,6 +57,7 @@ namespace JohnsWarriors.Domain
                     m.hp*team[patient].maxHp<team[patient].hp*m.maxHp)) patient=i;
             }
             int seats=0;
+            if(clock.Slot==3) FriendsFirst(ref seats);
             for(int i=0;i<team.Length;i++){
                 if(left[i] || Away(i)) continue;
                 var m=team[i];

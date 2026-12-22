@@ -7,7 +7,7 @@ namespace JohnsWarriors.Domain
     public enum Activity { Eat, Train, Rest, Talk, Treat, Wait }
 
     [Serializable]
-    public class MercenaryState
+    public partial class MercenaryState
     {
         public string id;
         public string name,race,origin,personality,traitA,traitB;
@@ -75,7 +75,7 @@ namespace JohnsWarriors.Domain
     [Serializable]
     public partial class SimulationRunner
     {
-        public const int CurrentVersion=5;
+        public const int CurrentVersion=6;
         public int version=CurrentVersion;
         public SimulationClock clock=new();
         public Pause pauses;
@@ -99,6 +99,8 @@ namespace JohnsWarriors.Domain
             var rng=new Random(seed);
             var taken=new System.Collections.Generic.HashSet<string>();
             for(int i=0;i<team.Length;i++) team[i]=Recruitment.Roll(rng,i,taken);
+            int first=rng.Next(5);
+            Link(first,(first+1+rng.Next(4))%5);
         }
 
         public void Advance(double seconds, double length)
@@ -118,6 +120,7 @@ namespace JohnsWarriors.Domain
                 string key=m.id+":"+day;
                 if(Away(i)) supplies--;
                 else if(!economy.Post(key+":"+slot,0,-1)) m.missed++;
+                else if(slot==1) Meal(i);
                 if(slot==4){
                     if(m.missed>0){ shortage=true; missedMeals+=m.missed; }
                     if(m.missed>0) Record("E01","배급 누락",i);
@@ -127,7 +130,7 @@ namespace JohnsWarriors.Domain
                     if(m.hunger>=80) m.hp=Math.Max(0,m.hp-5);
                     m.missed=0;
                     if(Away(i)){
-                        m.fatigue=Math.Min(100,m.fatigue+25);
+                        m.fatigue=Math.Min(100,m.fatigue+25-(Has(i,"방랑자")?8:0)-(Has(i,"천문학자")?5:0));
                         m.stress=Math.Min(100,m.stress+(region==2 && Has(i,"겁이 많음")?10:5));
                     }
                 }
@@ -135,7 +138,14 @@ namespace JohnsWarriors.Domain
                 if(slot==3 && m.partner>=0)
                     relations.Change("talk:"+key+":"+m.partner,i,m.partner,2);
             }
-            if(slot==3) CheckConflict();
+            if(slot==2) for(int i=0;i<team.Length;i++){
+                if(AtBase(i) && team[i].activity==Activity.Rest) RestEffects(i);
+            }
+            if(slot==3){
+                for(int i=0;i<team.Length;i++)
+                    if(AtBase(i) && team[i].partner>=0) Conversation(i,team[i].partner,team[i].id+":"+day);
+                CheckConflict();
+            }
             Resolve(tick);
             if(slot==4){
                 ReviewBonds(day);
@@ -153,6 +163,10 @@ namespace JohnsWarriors.Domain
                 economy.Post("upkeep:"+day,-15,mandatory:true);
                 for(int i=0;i<team.Length;i++){
                     restOrder[i]=false;
+                    if(!left[i]){
+                        ReviewCareer(i,day);
+                        if(!Away(i)) CampRisks(i,day);
+                    }
                     if(!left[i] && !Away(i) && relations.trust[i]<20 && day>=nextReview[i]){
                         nextReview[i]=day+3;
                         restOrder[i]=true;
@@ -177,7 +191,7 @@ namespace JohnsWarriors.Domain
             {
                 case Activity.Train:
                     m.fatigue=Math.Min(100,m.fatigue+15);
-                    m.xp+=5;
+                    m.xp+=5+(Has(i,"마도학자")?3:0);
                     break;
                 case Activity.Rest:
                     m.fatigue=Math.Max(0,m.fatigue-30);

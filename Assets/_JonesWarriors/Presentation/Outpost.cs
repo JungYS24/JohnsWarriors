@@ -154,7 +154,7 @@ namespace JohnsWarriors.Presentation
                 game.Advance(0,30);
                 game.clock.speed=0;
                 yield return null;
-                valid &= crew[0].gameObject.activeSelf && game.escortDone && game.economy.cash==943;
+                valid &= crew[0].gameObject.activeSelf && game.escortDone && game.report.completion==220 && game.economy.cash==953;
                 Debug.Log($"JW CAMPAIGN {valid} cash={game.economy.cash} day={clock.Day} done={game.escortDone}");
                 UnityEngine.Application.Quit(valid?0:1);
                 yield break;
@@ -261,6 +261,10 @@ namespace JohnsWarriors.Presentation
                 GUI.enabled=!game.escortDone;
                 if(game.escortDue==0 && !game.escortDone && game.DepartureProblem()!="") GUILayout.Label(game.DepartureProblem());
                 GUILayout.Label($"필요 식량 {game.Duration*game.Squad.Length/4+2}식 · 의약품 1 · 통행료 {game.Toll}");
+                if(game.Gambling) GUILayout.Label("도박꾼 동행 · 성공 시 완수금 0~3배");
+                foreach(int i in game.Squad)
+                    if(i<game.Friend(i) && game.party[game.Friend(i)])
+                        GUILayout.Label($"오랜 벗  #{i+1} · #{game.Friend(i)+1} 피해 +2");
                 game.policy=(Policy)GUILayout.Toolbar((int)game.policy,new[]{"안전","균형","성과"});
                 GUI.enabled=game.queued || (game.escortDue==0 && !game.escortDone && game.Squad.Length>=2 && game.Squad.Length<=3);
                 if(GUILayout.Button(game.queued?"취소":"다음 날 출발")) game.queued=!game.queued;

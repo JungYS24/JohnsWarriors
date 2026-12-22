@@ -86,8 +86,15 @@ namespace JohnsWarriors.Presentation
             game.Advance(240,30);
             game.clock.speed=0;
             tab=4;
+            selected=0;
+            game.team[0].infection=Blight.마염존속;
+            game.team[1].infection=Blight.타락한존재;
+            yield return Snapshot("infection");
+            ok &= flames[0] && flames[0].enabled && actors[1].color.r<.5f;
+            ok &= game.Purify(0) && game.Purify(1);
             selected=-1;
             yield return Snapshot("candidates");
+            ok &= !flames[0].enabled && actors[1].color==Color.white;
             for(int h=0;h<5;h++) ok &= game.Hire(h%3);
             game.clock.speed=0;
             tab=4;

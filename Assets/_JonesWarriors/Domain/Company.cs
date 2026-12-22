@@ -60,6 +60,7 @@ namespace JohnsWarriors.Domain
             if(choice<0 || choice>2 || i>=10 || Staff>=economy.beds || clock.Slot!=1 ||
                pending.Count>0 || InCombat || (i<team.Length && arrears[i]>0)) return false;
             var member=Candidate(choice);
+            int friend=Contact(choice);
             string id="hire-"+(hires+1);
             if(!economy.Post("kit:"+id,-HireCost)) return false;
             member.id=id;
@@ -81,6 +82,7 @@ namespace JohnsWarriors.Domain
             relations.trust[i]=50;
             nextReview[i]=0;
             left[i]=restOrder[i]=party[i]=false;
+            if(friend>=0) Link(i,friend);
             hires++;
             Record("인사",member.DisplayName+" 입사",i);
             Plan();

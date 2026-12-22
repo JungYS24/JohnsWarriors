@@ -134,6 +134,46 @@ namespace JohnsWarriors.Presentation
             GUI.skin=parchment;
         }
 
+        readonly SpriteRenderer[] flames=new SpriteRenderer[10];
+        Sprite flameSprite;
+        Sprite Ember()
+        {
+            if(flameSprite) return flameSprite;
+            var tex=new Texture2D(96,80,TextureFormat.RGBA32,false);
+            for(int x=0;x<96;x++) for(int y=0;y<80;y++){
+                float u=(x-48)/48f,v=y/80f;
+                float edge=Mathf.Abs(u+.045f*Mathf.Sin(v*10+u*5));
+                float height=(.78f+.2f*Mathf.Cos(u*37))*(.35f+.65f*edge);
+                float t=Mathf.Clamp01(1-v/height);
+                float glow=Mathf.Clamp01((1-edge)*6)*t*Mathf.Clamp01(v*15);
+                var c=Color.Lerp(new Color(.45f,.04f,.98f),new Color(1,.6f,1),t*t);
+                c.a=glow;
+                tex.SetPixel(x,y,c);
+            }
+            tex.Apply(false,true);
+            return flameSprite=Sprite.Create(tex,new Rect(0,0,96,80),new Vector2(.5f,.05f),42);
+        }
+
+        void Tint(int i,int order)
+        {
+            var infection=game.team[i].infection;
+            var a=actors[i];
+            if(!staging) a.color=Color.white;
+            if(infection==Blight.타락한존재) a.color*=new Color(.39f,.34f,.43f);
+            if(infection==Blight.마염존속){
+                a.color*=new Color(.95f,.68f,1);
+                if(!flames[i]){
+                    var f=flames[i]=new GameObject("Mana flame").AddComponent<SpriteRenderer>();
+                    f.transform.SetParent(crew[i],false);
+                    f.sprite=Ember();
+                }
+                flames[i].sortingOrder=order-1;
+                if(game.pauses==Pause.None || game.pauses==Pause.Combat)
+                    flames[i].transform.localScale=new Vector3(1,1+.16f*Mathf.Sin(Time.time*9+i),1);
+            }
+            if(flames[i]) flames[i].enabled=infection==Blight.마염존속;
+        }
+
         void LateUpdate()
         {
             scenery.sprite=staging?pass:camp;
@@ -146,6 +186,7 @@ namespace JohnsWarriors.Presentation
                 if(!a.gameObject.activeSelf) continue;
                 int order=500-Mathf.RoundToInt(a.transform.position.y*80);
                 a.sortingOrder=order;
+                if(i<game.team.Length) Tint(i,order);
                 shadows[i].sortingOrder=-1000;
                 shadows[i].color=selected==i && !staging?new Color(1,.76f,.19f,.95f):new Color(.08f,.025f,.09f,.75f);
             }

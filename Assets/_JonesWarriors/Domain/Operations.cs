@@ -7,6 +7,8 @@ namespace JohnsWarriors.Domain
     {
         public int area,people,days,advance,completion,toll,mealsReturned;
         public Outcome outcome;
+        public bool gambled;
+        public int beforeBet;
         public int Earned => outcome==Outcome.Won?advance+completion:0;
         public int Wages => people*days*10;
         public int Meals => people*days;

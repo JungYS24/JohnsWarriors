@@ -155,6 +155,7 @@ public static class SpikeBuild
         foreach(string code in new[]{"E01","E02","E03","E08"})
             if(!events.history.Exists(line=>line.Contains(code))) throw new System.Exception(code);
         var file=Path.Combine("Temp",System.Guid.NewGuid()+".json");
+        TraitCheck.Run(file);
         RecruitmentCheck.Run(file+".recruits");
         var disk=new SimulationRunner(0);
         disk.Dispatch();
@@ -213,7 +214,7 @@ public static class SpikeBuild
         staged.recall=true;
         staged.StepRound();
         if(staged.InCombat || staged.result!=Outcome.Withdrawn) throw new System.Exception("round recall");
-        foreach(int version in new[]{1,2,3,4}){
+        foreach(int version in new[]{1,2,3,4,5}){
             var previous=new SimulationRunner(0){version=version};
             previous.economy.cash=321;
             string old=JsonUtility.ToJson(previous);

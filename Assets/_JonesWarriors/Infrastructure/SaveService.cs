@@ -49,12 +49,18 @@ namespace JohnsWarriors.Infrastructure
                 if(m==null || (uint)m.job>4 || m.stats?.Length!=5 || m.profile<0 ||
                    (!m.Legacy && !Recruitment.Valid(m))) throw new InvalidDataException();
             }
-            if( s.left?.Length!=n || s.region<0 || s.region>2 || s.enemy?.Length!=2 || s.party?.Length!=n || s.clock==null ||
+            if(s.left?.Length!=n || s.region<0 || s.region>2 || s.enemy?.Length!=2 || s.party?.Length!=n || s.clock==null ||
                 s.clock.completed<0 || s.clock.speed<0 || s.clock.speed>3 ||
                 s.economy==null || s.economy.cash<0 || s.economy.rations<0 ||
                 s.relations?.affinity?.Length!=n*n || s.relations.trust?.Length!=n ||
                 s.escortDue>0 && (s.escortDue<=s.clock.completed || s.Squad.Length<2 || s.Squad.Length>3))
                 throw new InvalidDataException();
+            for(int i=0;i<n;i++){
+                var m=s.team[i];
+                if((uint)m.infection>2 || (uint)m.merits>255 || m.successes<0 || m.failures<0 ||
+                    m.fights<0 || m.kills<0 || m.closeCalls<0 || m.cleansed<0 ||
+                    (!string.IsNullOrEmpty(m.friendId) && s.Friend(i)<0)) throw new InvalidDataException();
+            }
             return s;
         }
 

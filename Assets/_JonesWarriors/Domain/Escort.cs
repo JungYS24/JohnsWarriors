@@ -14,7 +14,7 @@ namespace JohnsWarriors.Domain
         public int[] standing=new int[3], enemy=new int[2];
         public int Duration => region==1?4:8;
         public int AdvancePay => region==1?30:90;
-        public int Balance => (region==1?70:region==2?270:210)+(escortDue>0 || escortDone?lockedPremium:Premium);
+        public int Balance => (region==1?70:region==2?270:210)+(escortDue>0 || escortDone?lockedPremium:Premium+Commission);
         public int Toll => region==0?12:0;
         public string Contract => serial==0?"escort":"job-"+serial;
         public bool InCombat => (pauses & Pause.Combat)!=0;
@@ -43,7 +43,7 @@ namespace JohnsWarriors.Domain
             if(escortDue!=0 || escortDone || clock.Slot!=1 || DepartureProblem()!="") return false;
             int stock=Duration*ids.Length+8;
             if(economy.cash<Toll || !economy.Post(Contract+":start",AdvancePay-Toll,-stock,-1)) return false;
-            lockedPremium=Premium;
+            lockedPremium=Premium+Commission;
             accepted=OfferId;
             queued=dispatchFailed=false;
             supplies=stock;
@@ -74,9 +74,16 @@ namespace JohnsWarriors.Domain
             }
             bool win=result==Outcome.Won;
             if(tick%4!=0 || (tick<escortDue && (win || result==Outcome.Pending))) return;
-            if(!economy.Post(Contract+":return",win?Balance:-AdvancePay,supplies,mandatory:true)) return;
+            var receipt=Estimate((tick-escortDue+Duration)/4,result);
+            SettleTraits(receipt);
+            if(!economy.Post(Contract+":return",win?receipt.completion:-AdvancePay,supplies,mandatory:true)) return;
             if(win) victories++; else defeats++;
-            report=Estimate((tick-escortDue+Duration)/4,result);
+            report=receipt;
+            if(report.gambled) Record("도박",$"완수금 {report.beforeBet} → {report.completion}실링");
+            foreach(int i in Squad){
+                if(win) Loot(i);
+                FinishMission(i,win);
+            }
             report.mealsReturned=supplies/4;
             if(win && firstWinTick==0) firstWinTick=tick;
             supplies=escortDue=0;
@@ -95,7 +102,7 @@ namespace JohnsWarriors.Domain
                 if(win) foreach(int j in Squad)
                     if(i!=j) relations.Change($"{Contract}:{i}:{j}",i,j,3);
             }
-            Record("E06",win?$"성공 +{Balance} 평판 +8":$"실패 -{AdvancePay} 평판 -8");
+            Record("E06",win?$"성공 +{report.completion} 평판 +8":$"실패 -{AdvancePay} 평판 -8");
         }
 
         static int Round(double x)=>(int)Math.Round(x,MidpointRounding.AwayFromZero);
@@ -116,11 +123,12 @@ namespace JohnsWarriors.Domain
         {
             int[] ids=Squad;
             int a=region==1?18:region==2?46:32, b=region==1?12:region==2?36:24;
-            var order=ids.Concat(new[]{10,11}).OrderByDescending(i=>i<10?team[i].stats[1]:i==10?7:12)
+            var order=ids.Concat(new[]{10,11}).OrderByDescending(i=>i<10?team[i].stats[1]-(Has(i,"철갑병")?2:0):i==10?7:12)
                 .ThenBy(i=>i).ToArray();
             int r=rounds+1;
             {
                 rounds=r;
+                if(r==1) foreach(int i in ids) Exposure(i);
                 int alive=ids.Count(i=>team[i].hp>0);
                 int low=ids.Count(i=>team[i].hp>0 && team[i].hp*4<=team[i].maxHp);
                 if(alive==0) return Outcome.Defeat;
@@ -133,13 +141,7 @@ namespace JohnsWarriors.Domain
                     if(target<0) return Outcome.Defeat;
                     if(i>=10){
                         if(enemy[i-10]<=0) continue;
-                        var victim=team[target];
-                        int hit=Math.Max(1,(i==10?16:12)-victim.stats[3]*2/5-2);
-                        if(guard[target]) hit=Math.Max(1,Round(hit*.7));
-                        guard[target]=false;
-                        victim.hp=Math.Max(0,victim.hp-hit);
-                        OnAction?.Invoke(i,target,hit);
-                        battle.Add($"{r}회 적 {i-9} > #{target+1} -{hit}");
+                        EnemyHit(i,target,ids,guard);
                         continue;
                     }
                     var m=team[i];
@@ -173,7 +175,16 @@ namespace JohnsWarriors.Domain
                     };
                     if(m.job==Job.Mage && m.ren>=8) m.ren-=8;
                     int damage=Math.Max(1,Round(power+3-(f==0?5:3)));
+                    damage+=AttackBonus(i,ids);
+                    if(other>=0 && Has(i,"사이코패스") && Roll(i,serial,30+r)<8){
+                        team[other].hp=Math.Max(0,team[other].hp-damage);
+                        OnAction?.Invoke(i,other,damage);
+                        battle.Add($"{r}회 #{i+1} 동료 공격 #{other+1} -{damage}");
+                        Record("오발",$"#{other+1} 공격 -{damage}",i);
+                        continue;
+                    }
                     enemy[f]-=damage;
+                    if(enemy[f]<=0) m.kills++;
                     OnAction?.Invoke(i,10+f,damage);
                     battle.Add($"{r}회 #{i+1} > 적 {f+1} -{damage}");
                     if(enemy.All(h=>h<=0)) return Outcome.Won;

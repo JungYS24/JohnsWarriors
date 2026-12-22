@@ -55,6 +55,7 @@ namespace JohnsWarriors.Presentation
                 GUILayout.Label(last.outcome==Outcome.Won?
                     $"선불 {last.advance} + 완료 {last.completion} = {last.Earned}":
                     $"선불 {last.advance} 반환 · 완료 보수 없음");
+                if(last.gambled) GUILayout.Label($"도박 전 {last.beforeBet} → 수령 {last.completion}실링");
                 GUILayout.Label($"급여 {last.Wages}  식량 {last.Meals*3}  약품 12");
                 GUILayout.Label($"통행료 {last.toll}  /  잔여 식량 {last.mealsReturned}식 반환");
                 GUILayout.Box($"기여이익  {last.Margin:+0;-0;0} 실링",GUILayout.ExpandWidth(true));

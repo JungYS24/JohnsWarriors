@@ -67,6 +67,7 @@ namespace JohnsWarriors.Domain
                 economy.debt-=pay;
                 arrears[i]-=pay;
             }
+            Farewell(i);
             left[i]=true;
             party[i]=false;
             team[i].treatment=false;
