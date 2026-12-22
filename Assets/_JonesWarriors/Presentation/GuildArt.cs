@@ -36,6 +36,24 @@ namespace JohnsWarriors.Presentation
         static Sprite Backdrop(Texture2D art) =>
             Sprite.Create(art,new Rect(0,0,art.width,art.height),Vector2.one*.5f,art.height/12f);
 
+        readonly Sprite[,] cells=new Sprite[6,6];
+        readonly MercenaryState[] bound=new MercenaryState[10];
+
+        void Bind(int i)
+        {
+            var m=game.team[i];
+            if(bound[i]==m) return;
+            bound[i]=m;
+            int cell=m.job switch {
+                Job.Tank=>m.Legacy && i%5==3?3:0,
+                Job.Archer=>1,
+                Job.Dealer=>3,
+                _=>2
+            };
+            for(int f=0;f<6;f++) frames[i,f]=cells[cell,f];
+            actors[i].sprite=frames[i,0];
+        }
+
         void SetupSprites()
         {
             korean=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR"},15);
@@ -43,7 +61,7 @@ namespace JohnsWarriors.Presentation
             pass=Backdrop(passArt);
             scenery.sprite=camp;
             scenery.sortingOrder=-2000;
-            var cells=new Sprite[6,6];
+
             for(int i=0;i<6;i++)
                 for(int f=0;f<6;f++) cells[i,f]=SheetCell(f==0?sheet:poses[f-1],i);
             var mask=new Texture2D(64,64,TextureFormat.RGBA32,false);
@@ -57,10 +75,13 @@ namespace JohnsWarriors.Presentation
                 var root=i<10?crew[i]:new GameObject("Enemy "+(i-9)).transform;
                 if(i>=10) beasts[i-10]=root;
                 var actor=root.GetComponent<SpriteRenderer>() ?? root.gameObject.AddComponent<SpriteRenderer>();
-                int cell=i>=10?i-6:i%5==3?3:(int)game.team[i%5].job;
-                for(int f=0;f<6;f++) frames[i,f]=cells[cell,f];
-                actor.sprite=frames[i,0];
                 actors[i]=actor;
+                if(i<game.team.Length) Bind(i);
+                else {
+                    int cell=i>=10?i-6:0;
+                    for(int f=0;f<6;f++) frames[i,f]=cells[cell,f];
+                    actor.sprite=frames[i,0];
+                }
                 var shadow=new GameObject("Footprint").AddComponent<SpriteRenderer>();
                 shadow.transform.SetParent(root,false);
                 if(i==10) shadow.transform.localPosition=Vector3.up*.12f;

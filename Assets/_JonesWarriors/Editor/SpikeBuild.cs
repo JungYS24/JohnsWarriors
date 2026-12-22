@@ -71,7 +71,7 @@ public static class SpikeBuild
             c=JsonUtility.FromJson<SimulationClock>(JsonUtility.ToJson(c));
             if(count!=4 || c.Day!=2 || c.Slot!=1 || c.elapsed!=0) throw new System.Exception("clock");
         }
-        var sim=new SimulationRunner();
+        var sim=new SimulationRunner(0);
         sim.pauses=Pause.User | Pause.Event;
         sim.pauses &= ~Pause.User;
         sim.Advance(60,30);
@@ -84,7 +84,7 @@ public static class SpikeBuild
         sim.Advance(30,30);
         if(sim.team[0].xp!=5 || sim.economy.rations!=130) throw new System.Exception("resume");
         sim.Advance(780,30);
-        var fast=new SimulationRunner();
+        var fast=new SimulationRunner(0);
         fast.clock.speed=3;
         fast.Advance(280,30);
         fast.clock.speed=1;
@@ -94,12 +94,12 @@ public static class SpikeBuild
         if(sim.team[0].hunger!=30) throw new System.Exception("hunger");
         sim.economy.Charge(300);
         if(sim.economy.debt!=70 || sim.economy.cash!=0) throw new System.Exception("debt");
-        var clinic=new SimulationRunner();
+        var clinic=new SimulationRunner(0);
         clinic.team[0].hp=50;
         clinic.team[0].treatment=true;
         clinic.Advance(60,30);
         if(clinic.team[0].hp!=62 || clinic.economy.medicine!=7) throw new System.Exception("clinic");
-        var camp=new SimulationRunner();
+        var camp=new SimulationRunner(0);
         camp.team[0].treatment=camp.team[1].treatment=true;
         camp.team[0].hp=60;
         camp.team[1].hp=30;
@@ -107,7 +107,7 @@ public static class SpikeBuild
         if(camp.team[1].activity!=Activity.Treat || camp.bookings.Count!=5) throw new System.Exception("priority");
         camp.Advance(30,30);
         if(camp.team[1].hp!=42 || camp.relations.trust[1]!=53) throw new System.Exception("medical");
-        var talk=new SimulationRunner();
+        var talk=new SimulationRunner(0);
         // Isolate the original tie-break case from individual preference modifiers.
         foreach(var person in talk.team) person.profile=3;
         talk.Advance(60,30);
@@ -118,7 +118,7 @@ public static class SpikeBuild
         talk.relations.Change("talk:merc-3:1:3",2,3,2);
         if(talk.relations.affinity[13]!=2 || talk.relations.affinity[17]!=2 || talk.bookings.Count!=0)
             throw new System.Exception("dialogue");
-        var route=new SimulationRunner();
+        var route=new SimulationRunner(0);
         if(!route.Order(false) || route.Order(false) || !route.Order(true) || !route.Dispatch() || route.Dispatch())
             throw new System.Exception("orders");
         route.Advance(120,30);
@@ -130,7 +130,7 @@ public static class SpikeBuild
            route.relations.reputation!=8 || route.relations.affinity[1]!=3 || route.Dispatch() ||
            wallet.Post("escort:return",210) || wallet.Post("bad",-1,-200) || wallet.cash!=698)
             throw new System.Exception("settlement");
-        var pair=new SimulationRunner();
+        var pair=new SimulationRunner(0);
         pair.party=new[]{false,false,true,false,true};
         if(!pair.Dispatch() || pair.Away(0) || !pair.Away(4) || pair.supplies!=24) throw new System.Exception("party");
         pair.recall=true;
@@ -138,14 +138,14 @@ public static class SpikeBuild
         pair.Advance(120,30);
         if(pair.result!=Outcome.Withdrawn || pair.economy.debt!=85 || pair.relations.reputation!=-8 ||
            pair.economy.rations!=120 || pair.team[4].xp!=5) throw new System.Exception("recall");
-        var lost=new SimulationRunner{policy=Policy.Bold};
+        var lost=new SimulationRunner(0){policy=Policy.Bold};
         lost.party[2]=false;
         lost.team[0].hp=lost.team[1].hp=1;
         lost.Dispatch();
         lost.Advance(120,30);
         if(lost.result!=Outcome.Defeat || !lost.team[0].treatment || lost.team[0].hp!=0)
             throw new System.Exception("defeat");
-        var events=new SimulationRunner();
+        var events=new SimulationRunner(0);
         events.economy.cash=events.economy.rations=0;
         events.relations.trust[0]=19;
         events.relations.affinity[1]=events.relations.affinity[5]=-40;
@@ -155,7 +155,8 @@ public static class SpikeBuild
         foreach(string code in new[]{"E01","E02","E03","E08"})
             if(!events.history.Exists(line=>line.Contains(code))) throw new System.Exception(code);
         var file=Path.Combine("Temp",System.Guid.NewGuid()+".json");
-        var disk=new SimulationRunner();
+        RecruitmentCheck.Run(file+".recruits");
+        var disk=new SimulationRunner(0);
         disk.Dispatch();
         disk.Advance(120,30);
         SaveService.Save(file,disk);
@@ -170,7 +171,7 @@ public static class SpikeBuild
         File.WriteAllText(file,"{\"version\":99}");
         try { SaveService.Save(file,disk); throw new System.Exception("future overwritten"); }
         catch(System.NotSupportedException){}
-        var question=new SimulationRunner{interactive=true,queued=true};
+        var question=new SimulationRunner(0){interactive=true,queued=true};
         question.Advance(240,30);
         if(question.clock.completed!=4 || question.pending.Count!=1) throw new System.Exception("decision pause");
         var pendingFile=file+".pending";
@@ -181,14 +182,14 @@ public static class SpikeBuild
         question.Advance(0,30);
         if(question.result!=Outcome.Denied || !question.escortDone || question.economy.cash!=658)
             throw new System.Exception("inspection");
-        var support=new SimulationRunner();
+        var support=new SimulationRunner(0);
         support.team[0].hp=50;
         support.Dispatch();
         support.Advance(60,30);
         if(!support.history.Exists(x=>x.Contains("E04"))) throw new System.Exception("support");
         if(!lost.history.Exists(x=>x.Contains("E05")) || !disk.history.Exists(x=>x.Contains("E06")))
             throw new System.Exception("return events");
-        var repeat=new SimulationRunner{region=1};
+        var repeat=new SimulationRunner(0){region=1};
         if(!repeat.Dispatch()) throw new System.Exception("local start");
         repeat.Advance(120,30);
         if(!repeat.escortDone || repeat.economy.cash!=785 || repeat.standing[1]!=8) throw new System.Exception("local");
@@ -202,7 +203,7 @@ public static class SpikeBuild
         int food=repeat.economy.rations;
         repeat.Advance(120,30);
         if(repeat.economy.rations!=food-16 || repeat.bookings.Exists(b=>b.occupant=="merc-5")) throw new System.Exception("former staff");
-        var staged=new SimulationRunner{interactive=true,region=2};
+        var staged=new SimulationRunner(0){interactive=true,region=2};
         staged.Dispatch();
         staged.Advance(60,30);
         if(!staged.InCombat) throw new System.Exception("battle");
@@ -212,30 +213,30 @@ public static class SpikeBuild
         staged.recall=true;
         staged.StepRound();
         if(staged.InCombat || staged.result!=Outcome.Withdrawn) throw new System.Exception("round recall");
-        foreach(int version in new[]{1,2,3}){
-            var previous=new SimulationRunner{version=version};
+        foreach(int version in new[]{1,2,3,4}){
+            var previous=new SimulationRunner(0){version=version};
             previous.economy.cash=321;
             string old=JsonUtility.ToJson(previous);
             var upgraded=SaveService.Upgrade(old,version);
-            if(upgraded.version!=4 || upgraded.economy.cash!=321) throw new System.Exception("upgrade");
+            if(upgraded.version!=SimulationRunner.CurrentVersion || upgraded.economy.cash!=321) throw new System.Exception("upgrade");
         }
         var legacy=SaveService.Upgrade("{\"completed\":9,\"elapsed\":3,\"speed\":2}",0);
         if(legacy.clock.Day!=3 || legacy.clock.Slot!=2) throw new System.Exception("clock restore");
         if(legacy.left.Length!=5 || legacy.pending.Count!=0) throw new System.Exception("legacy defaults");
-        var again=new SimulationRunner{region=1};
+        var again=new SimulationRunner(0){region=1};
         for(int i=0;i<2;i++){
             if(!again.Dispatch()) throw new System.Exception("replay start");
             again.Advance(120,30);
             again.NextContract();
         }
         if(again.standing[1]!=16 || again.economy.cash!=870) throw new System.Exception("repeat rewards");
-        var v1=new SimulationRunner();
+        var v1=new SimulationRunner(0);
         var roster=string.Join(",",System.Array.ConvertAll(v1.team,m=>JsonUtility.ToJson(m)));
         var sparse="{\"version\":1,\"team\":["+roster+"],\"clock\":{\"completed\":2,\"speed\":1},\"economy\":{\"cash\":123}}";
         var imported=SaveService.Upgrade(sparse,1);
         if(imported.clock.Slot!=3 || imported.economy.cash!=123 || imported.pending.Count!=0 ||
            imported.team[2].partner!=-1 || imported.left.Length!=5) throw new System.Exception("old roster");
-        var demo=new SimulationRunner{interactive=true,queued=true,pauses=Pause.User};
+        var demo=new SimulationRunner(0){interactive=true,queued=true,pauses=Pause.User};
         demo.AdvanceToDecision(30);
         if(!demo.Away(0) || demo.pending.Count!=1) throw new System.Exception("demo departure");
         demo.Decide(true);
@@ -251,10 +252,10 @@ public static class SpikeBuild
         demo.AdvanceToDecision(30);
         if(!demo.reinvested || demo.economy.swords!=1 || demo.economy.cash!=918 || demo.report.Margin!=198)
             throw new System.Exception("demo reinvestment");
-        var social=new SimulationRunner();
+        var social=new SimulationRunner(0);
         social.Advance(60,30);
         if(social.team[1].partner<0 || social.team[2].partner>=0) throw new System.Exception("social preference");
-        var hiring=new SimulationRunner();
+        var hiring=new SimulationRunner(0);
         if(hiring.Hire(0) || hiring.Trade(2,-13) || !hiring.Order(true)) throw new System.Exception("hire gates");
         hiring.Advance(240,30);
         hiring.relations.affinity[7]=17;
@@ -262,12 +263,12 @@ public static class SpikeBuild
             throw new System.Exception("recruit");
         hiring.Advance(600,30);
         if(hiring.economy.cash!=0 || hiring.economy.debt!=95) throw new System.Exception("partial pay "+hiring.economy.debt);
-        var replacement=new SimulationRunner();
+        var replacement=new SimulationRunner(0);
         if(!replacement.Leave(0) || !replacement.Hire(1) || replacement.returnedKits!=0 ||
            replacement.economy.cash!=700 || replacement.team[0].id=="merc-1") throw new System.Exception("replace");
         if(!replacement.Trade(2,2) || !replacement.Trade(2,-2) || replacement.economy.cash!=692)
             throw new System.Exception("market spread");
-        var chain=new SimulationRunner();
+        var chain=new SimulationRunner(0);
         chain.relations.affinity[1]=chain.relations.affinity[5]=12;
         chain.Advance(120,30);
         SaveService.Save(file+".bond",chain);

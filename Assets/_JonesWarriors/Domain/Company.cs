@@ -17,9 +17,33 @@ namespace JohnsWarriors.Domain
             "호전적·충직함","탐욕·사교적","이타적·신중함","호전적·자존심","사교적·겁이 많음"};
         public static string Traits(int n)=>Types[n%Types.Length];
         public static string Name(int n)=>Names[n%Names.Length]+(n>=Names.Length?" "+(n/Names.Length+1):"");
-        public bool Has(int i,string trait)=>Traits(team[i].profile).Contains(trait);
-        public int Candidate(int choice)=>5+((clock.Day-1)*7+hires*3+choice)%30;
-        public Job NextJob=>team[Vacancy%5].job;
+        public bool Has(int i,string trait)
+        {
+            var m=team[i];
+            if(m.Legacy) return Traits(m.profile).Contains(trait);
+            return trait switch {
+                "호전적"=>m.personality=="호전",
+                "사교적"=>m.personality is "활발" or "유쾌",
+                "겁이 많음"=>m.personality=="소심",
+                _=>trait==m.personality || trait==m.traitA || trait==m.traitB
+            };
+        }
+
+        [NonSerialized] MercenaryState[] offers;
+        [NonSerialized] int offerDay,offerHires;
+        public MercenaryState Candidate(int choice)
+        {
+            if(offers==null || offerDay!=clock.Day || offerHires!=hires){
+                offerDay=clock.Day;
+                offerHires=hires;
+                var rng=new Random(unchecked(recruitmentSeed ^ (offerDay*73856093) ^ (hires*19349663)));
+                var taken=new System.Collections.Generic.HashSet<string>(team.Select(m=>m.DisplayName));
+                offers=new MercenaryState[3];
+                for(int k=0;k<offers.Length;k++)
+                    offers[k]=Recruitment.Roll(rng,5+hires*3+k,taken);
+            }
+            return offers[choice];
+        }
 
         static int[] ResizeGrid(int[] old,int size,int reset)
         {
@@ -35,9 +59,11 @@ namespace JohnsWarriors.Domain
             int i=Vacancy;
             if(choice<0 || choice>2 || i>=10 || Staff>=economy.beds || clock.Slot!=1 ||
                pending.Count>0 || InCombat || (i<team.Length && arrears[i]>0)) return false;
-            int candidate=Candidate(choice);
-            var member=new MercenaryState(candidate,NextJob){id="hire-"+(hires+1),joined=clock.Day};
-            if(!economy.Post("kit:"+member.id,-HireCost)) return false;
+            var member=Candidate(choice);
+            string id="hire-"+(hires+1);
+            if(!economy.Post("kit:"+id,-HireCost)) return false;
+            member.id=id;
+            member.joined=clock.Day;
             if(returnedKits>0) returnedKits--;
             int n=Math.Max(team.Length,i+1);
             Array.Resize(ref team,n);
@@ -56,7 +82,7 @@ namespace JohnsWarriors.Domain
             nextReview[i]=0;
             left[i]=restOrder[i]=party[i]=false;
             hires++;
-            Record("인사",Name(candidate)+" 입사",i);
+            Record("인사",member.DisplayName+" 입사",i);
             Plan();
             return true;
         }

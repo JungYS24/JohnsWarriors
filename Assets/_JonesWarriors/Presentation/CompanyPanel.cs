@@ -7,28 +7,38 @@ namespace JohnsWarriors.Presentation
     {
         int market, scenario;
         string results="";
+        static string TraitLabel(string t)=>Recruitment.IsRisk(t)?"[!] "+t:t;
+        static string Profile(MercenaryState m)
+        {
+            if(m.Legacy) return m.Traits;
+            return $"{m.race} · {m.origin} · {m.personality}\n{TraitLabel(m.traitA)} · {TraitLabel(m.traitB)}";
+        }
+        static string Stats(MercenaryState m)=>
+            $"힘{m.stats[0]} 민{m.stats[1]} 지{m.stats[2]} 방{m.stats[3]} 정{m.stats[4]}";
+
         void CompanyPanel()
         {
             GUILayout.BeginVertical(GUILayout.Width(254));
-            GUILayout.Label($"인원 {game.Staff}/{game.economy.beds}  ·  다음 주급 {game.NextPayroll}실링");
+            GUILayout.Label($"주인공  {Recruitment.Protagonist}   |   용병 {game.Staff}/{game.economy.beds}");
+            GUILayout.Label($"다음 주급 {game.NextPayroll}실링");
             GUILayout.Label($"계약 성공 {game.victories}   실패 {game.defeats}   유대 {game.bonds}");
             if(game.NextPayroll>game.economy.cash) GUILayout.Label("주의 · 다음 주급 대비 잔액 부족");
             if(game.economy.rations<game.Staff*8) GUILayout.Label("주의 · 본사 기준 식량 2일분 미만");
             for(int i=0;i<game.team.Length;i++){
                 if(game.left[i]) continue;
                 var m=game.team[i];
-                if(GUILayout.Button($"#{i+1} {SimulationRunner.Name(m.profile)} · {Jobs[(int)m.job]} · 신뢰 {game.relations.trust[i]}"))
+                if(GUILayout.Button($"#{i+1} {m.DisplayName} · {Jobs[(int)m.job]} · 신뢰 {game.relations.trust[i]}"))
                     selected=i;
-                if(selected==i) GUILayout.Label($"{SimulationRunner.Traits(m.profile)} / {Mathf.Max(1,m.joined)}일 입사\n허기 {m.hunger}   피로 {m.fatigue}   스트레스 {m.stress}");
+                if(selected==i) GUILayout.Label($"{Profile(m)}\n{Stats(m)}\n{Mathf.Max(1,m.joined)}일 입사\n허기 {m.hunger}   피로 {m.fatigue}   스트레스 {m.stress}");
             }
             if(game.Staff>=game.economy.beds)
                 GUILayout.Label(game.Staff<10?"숙소 증축 후 채용할 수 있습니다.":"숙소 정원에 도달했습니다.");
             else {
-                GUILayout.Label($"S1 채용 · {Jobs[(int)game.NextJob]} · 장비 {game.HireCost}실링");
+                GUILayout.Label($"S1 채용   [!] 위험   장비 {game.HireCost}실링");
                 for(int i=0;i<3;i++){
-                    int n=game.Candidate(i);
+                    var n=game.Candidate(i);
                     GUI.enabled=clock.Slot==1 && game.economy.cash>=game.HireCost;
-                    if(GUILayout.Button($"{SimulationRunner.Name(n)} · {SimulationRunner.Traits(n)}")){
+                    if(GUILayout.Button($"{n.DisplayName}  ·  {Jobs[(int)n.job]}  |  채용\n{Profile(n)}\n{Stats(n)}",GUILayout.Width(250))){
                         notice=game.Hire(i)?"입사 완료":"퇴사자의 체불 급여를 먼저 지급하세요.";
                         GUI.enabled=true;
                         break;

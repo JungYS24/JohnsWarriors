@@ -8,7 +8,7 @@ namespace JohnsWarriors.Domain
     {
         public static SimulationRunner Run(int mode, Action<int,SimulationRunner> observe=null,int speed=1)
         {
-            var s=new SimulationRunner();
+            var s=new SimulationRunner(20261222);
             s.clock.speed=speed;
             if(mode==1 || mode==3) s.Order(true);
             for(int day=1;day<=30;day++){

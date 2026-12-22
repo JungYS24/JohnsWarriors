@@ -81,11 +81,12 @@ namespace JohnsWarriors.Presentation
             yield return Snapshot("zoom");
             magnification=1;
             tab=0;
-            game=new SimulationRunner();
+            game=new SimulationRunner(20261222);
             game.Order(true);
             game.Advance(240,30);
             game.clock.speed=0;
             tab=4;
+            selected=-1;
             yield return Snapshot("candidates");
             for(int h=0;h<5;h++) ok &= game.Hire(h%3);
             game.clock.speed=0;

@@ -12,7 +12,7 @@ namespace JohnsWarriors.Infrastructure
         {
             var file=JsonUtility.FromJson<Envelope>(File.ReadAllText(path));
             if(file==null || file.version<=0) throw new InvalidDataException();
-            if(file.version!=3 && file.version!=4) throw new NotSupportedException("지원하지 않는 저장 버전");
+            if(file.version<3 || file.version>SimulationRunner.CurrentVersion) throw new NotSupportedException("지원하지 않는 저장 버전");
             if(string.IsNullOrEmpty(file.json) || Hash128.Compute(file.json).ToString()!=file.digest)
                 throw new InvalidDataException();
             var s=Upgrade(file.json,file.version);
@@ -21,15 +21,14 @@ namespace JohnsWarriors.Infrastructure
 
         public static SimulationRunner Upgrade(string json,int version)
         {
-            var s=new SimulationRunner();
+            var s=new SimulationRunner(0);
             if(version==0) JsonUtility.FromJsonOverwrite(json,s.clock);
             else {
-                if(version<1 || version>4 || !json.Contains("\"team\"")) throw new InvalidDataException();
+                if(version<1 || version>SimulationRunner.CurrentVersion || !json.Contains("\"team\"")) throw new InvalidDataException();
                 JsonUtility.FromJsonOverwrite(json,s);
                 if(s.version!=version) throw new InvalidDataException();
             }
             if(version<4){
-                s.version=4;
                 s.standing[0]=s.relations.reputation;
                 if(version<3){
                     s.interactive=true;
@@ -45,7 +44,12 @@ namespace JohnsWarriors.Infrastructure
                s.followUp?.Length!=n*n || s.posted?.Length!=3) throw new InvalidDataException();
             if(!json.Contains("\"profile\""))
                 for(int i=0;i<n;i++){ s.team[i].profile=i; s.team[i].joined=1; }
-            if(s.version!=4 || s.left?.Length!=n || s.region<0 || s.region>2 || s.enemy?.Length!=2 || s.party?.Length!=n || s.clock==null ||
+            s.version=SimulationRunner.CurrentVersion;
+            foreach(var m in s.team){
+                if(m==null || (uint)m.job>4 || m.stats?.Length!=5 || m.profile<0 ||
+                   (!m.Legacy && !Recruitment.Valid(m))) throw new InvalidDataException();
+            }
+            if( s.left?.Length!=n || s.region<0 || s.region>2 || s.enemy?.Length!=2 || s.party?.Length!=n || s.clock==null ||
                 s.clock.completed<0 || s.clock.speed<0 || s.clock.speed>3 ||
                 s.economy==null || s.economy.cash<0 || s.economy.rations<0 ||
                 s.relations?.affinity?.Length!=n*n || s.relations.trust?.Length!=n ||
@@ -69,7 +73,7 @@ namespace JohnsWarriors.Infrastructure
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string tmp=path+".tmp";
             string json=JsonUtility.ToJson(state);
-            string data=JsonUtility.ToJson(new Envelope{version=4,json=json,digest=Hash128.Compute(json).ToString()});
+            string data=JsonUtility.ToJson(new Envelope{version=SimulationRunner.CurrentVersion,json=json,digest=Hash128.Compute(json).ToString()});
             using(var stream=new FileStream(tmp,FileMode.Create,FileAccess.Write)){
                 byte[] bytes=System.Text.Encoding.UTF8.GetBytes(data);
                 stream.Write(bytes,0,bytes.Length);

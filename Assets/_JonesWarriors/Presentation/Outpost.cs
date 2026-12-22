@@ -13,6 +13,8 @@ namespace JohnsWarriors.Presentation
         bool smoke, showLedger;
         void Awake()
         {
+            if(System.Array.Exists(System.Environment.GetCommandLineArgs(),a=>a=="-jwCampaign" || a=="-jwLayout"))
+                game=new SimulationRunner(20261222);
             SetupSprites();
             game.interactive=true;
             if(System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwDemo")){
@@ -69,6 +71,7 @@ namespace JohnsWarriors.Presentation
                 game.pauses|=Pause.User;
             }
             if(!Playing) game.Advance(Time.deltaTime, slotSeconds);
+            for(int i=0;i<game.team.Length;i++) Bind(i);
             if(ShowBattle()) return;
             MapInput();
             for(int i=0;i<crew.Length;i++){
@@ -250,7 +253,7 @@ namespace JohnsWarriors.Presentation
                 for(int i=0;i<game.team.Length;i++){
                     if(game.left[i]) continue;
                     var unit=game.team[i];
-                    game.party[i]=GUILayout.Toggle(game.party[i],$"{(game.party[i]?"편성":"대기")}   #{i+1} {Jobs[(int)unit.job]}  HP {unit.hp}  피로 {unit.fatigue}",GUI.skin.button);
+                    game.party[i]=GUILayout.Toggle(game.party[i],$"{(game.party[i]?"편성":"대기")}   {unit.DisplayName} {Jobs[(int)unit.job]} HP{unit.hp} 피로{unit.fatigue}",GUI.skin.button);
                 }
 
                 GUI.enabled=true;
@@ -295,7 +298,7 @@ namespace JohnsWarriors.Presentation
                 var member=game.team[i];
                 string task=game.Away(i)?"파견 중":Tasks[(int)member.activity];
                 if(member.partner>=0) task+=" #"+(member.partner+1);
-                if(GUILayout.Button($"#{i+1}   {task}   신뢰 {game.relations.trust[i]}")) selected=i;
+                if(GUILayout.Button($"#{i+1} {member.DisplayName}  {task}  신뢰 {game.relations.trust[i]}")) selected=i;
             }
             if(selected>=0){
                 string row="호감도 ";
@@ -315,7 +318,7 @@ namespace JohnsWarriors.Presentation
             GUILayout.EndArea();
             if(selected>=0 && selected<game.team.Length && !game.left[selected]){
                 var m=game.team[selected];
-                GUI.Box(new Rect(12,94,440,48),$"용병 {selected+1}   {Jobs[(int)m.job]}   {Tasks[(int)m.activity]}   경험 {m.xp}\nHP {m.hp}/{m.maxHp}   REN {m.ren}/{m.maxRen}   피로 {m.fatigue}   허기 {m.hunger}");
+                GUI.Box(new Rect(12,94,440,48),$"#{selected+1} {m.DisplayName}   {Jobs[(int)m.job]}   {Tasks[(int)m.activity]}   경험 {m.xp}\nHP {m.hp}/{m.maxHp}   REN {m.ren}/{m.maxRen}   피로 {m.fatigue}   허기 {m.hunger}");
                 if(!game.Away(selected) && clock.Slot==1 && m.hp<m.maxHp && GUI.Button(new Rect(12,145,160,28),m.treatment?"치료 취소":"치료 예약"))
                     m.treatment=!m.treatment;
             }

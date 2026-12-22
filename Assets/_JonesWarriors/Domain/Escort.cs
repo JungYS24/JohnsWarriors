@@ -145,7 +145,7 @@ namespace JohnsWarriors.Domain
                     var m=team[i];
                     if(m.hp==0) continue;
                     int other=Weakest(ids.Where(j=>j!=i && !guard[j]));
-                    if(m.job==Job.Warrior && other>=0 && m.ren>=8 && team[other].hp*5<=team[other].maxHp*2){
+                    if(m.job==Job.Tank && other>=0 && m.ren>=8 && team[other].hp*5<=team[other].maxHp*2){
                         m.ren-=8;
                         guard[other]=true;
                         OnAction?.Invoke(i,other,0);
@@ -153,7 +153,7 @@ namespace JohnsWarriors.Domain
                         continue;
                     }
                     var ally=team[target];
-                    if(m.job==Job.Priest && m.ren>=12 && ally.hp*5<=ally.maxHp*3){
+                    if(m.job==Job.Bard && m.ren>=12 && ally.hp*5<=ally.maxHp*3){
                         m.ren-=12;
                         ally.hp=Math.Min(ally.maxHp,ally.hp+Round(m.stats[2]*1.2+5));
                         OnAction?.Invoke(i,target,-1);
@@ -162,9 +162,16 @@ namespace JohnsWarriors.Domain
                         continue;
                     }
                     int f=enemy[0]<=0 || (enemy[1]>0 && enemy[1]*a<enemy[0]*b)?1:0;
-                    bool aim=m.job==Job.Hunter && m.ren>=10 && enemy[f]*5<=(f==0?a:b)*2;
+                    bool aim=m.job==Job.Archer && m.ren>=10 && enemy[f]*5<=(f==0?a:b)*2;
                     if(aim) m.ren-=10;
-                    double power=m.job==Job.Warrior?m.stats[0]*1.2:m.job==Job.Priest?m.stats[2]*.7:m.stats[1]*(aim?1.5:1);
+                    double power=m.job switch {
+                        Job.Tank=>m.stats[0]*1.2,
+                        Job.Bard=>m.stats[2]*.7,
+                        Job.Dealer=>m.stats[0]*1.25,
+                        Job.Mage=>m.stats[2]*(m.ren>=8?1.3:.75),
+                        _=>m.stats[1]*(aim?1.5:1)
+                    };
+                    if(m.job==Job.Mage && m.ren>=8) m.ren-=8;
                     int damage=Math.Max(1,Round(power+3-(f==0?5:3)));
                     enemy[f]-=damage;
                     OnAction?.Invoke(i,10+f,damage);

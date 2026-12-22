@@ -3,13 +3,17 @@ using System;
 namespace JohnsWarriors.Domain
 {
     [Flags] public enum Pause { None=0, User=1, Event=2, Combat=4 }
-    public enum Job { Warrior, Hunter, Priest }
+    public enum Job { Tank=0, Archer=1, Bard=2, Dealer=3, Mage=4 }
     public enum Activity { Eat, Train, Rest, Talk, Treat, Wait }
 
     [Serializable]
     public class MercenaryState
     {
         public string id;
+        public string name,race,origin,personality,traitA,traitB;
+        public bool Legacy=>string.IsNullOrEmpty(name);
+        public string DisplayName=>Legacy?SimulationRunner.Name(profile):name;
+        public string Traits=>Legacy?SimulationRunner.Traits(profile):traitA+" · "+traitB;
         public int profile, joined=1;
         public Job job;
         public int hp, maxHp, ren, maxRen, hunger, missed, fatigue=10, stress, xp;
@@ -23,14 +27,16 @@ namespace JohnsWarriors.Domain
             profile=index;
             id="merc-"+(index+1);
             job=role;
-            hp=maxHp=role==Job.Warrior?100:role==Job.Hunter?80:70;
-            ren=maxRen=role==Job.Warrior?30:role==Job.Hunter?40:70;
+            hp=maxHp=role==Job.Tank?100:role==Job.Archer?80:role==Job.Dealer?90:70;
+            ren=maxRen=role==Job.Tank?30:role is Job.Archer or Job.Dealer?40:70;
             stats=role switch {
-                Job.Warrior=>new[]{12,8,5,12,7},
-                Job.Hunter=>new[]{7,13,8,8,7},
+                Job.Tank=>new[]{12,8,5,12,7},
+                Job.Archer=>new[]{7,13,8,8,7},
+                Job.Dealer=>new[]{14,11,5,8,6},
+                Job.Mage=>new[]{4,9,15,6,10},
                 _=>new[]{5,7,13,7,10}
             };
-            for(int i=0;i<5;i++) stats[i]+=(index+i)%5-2;
+
         }
     }
 
@@ -69,14 +75,31 @@ namespace JohnsWarriors.Domain
     [Serializable]
     public partial class SimulationRunner
     {
-        public int version=4;
+        public const int CurrentVersion=5;
+        public int version=CurrentVersion;
         public SimulationClock clock=new();
         public Pause pauses;
         public EconomySystem economy=new();
-        public MercenaryState[] team={
-            new(0,Job.Warrior), new(1,Job.Hunter), new(2,Job.Priest),
-            new(3,Job.Warrior), new(4,Job.Hunter)
-        };
+        public MercenaryState[] team;
+        public int recruitmentSeed;
+
+        public SimulationRunner():this(Guid.NewGuid().GetHashCode()|1) {}
+        public SimulationRunner(int seed)
+        {
+            recruitmentSeed=seed;
+            team=new MercenaryState[5];
+            // Seed zero is reserved for pre-v5 save defaults and historical regression fixtures.
+            if(seed==0){
+                for(int i=0;i<team.Length;i++){
+                    team[i]=new MercenaryState(i,(Job)(i%3));
+                    for(int j=0;j<5;j++) team[i].stats[j]+=(i+j)%5-2;
+                }
+                return;
+            }
+            var rng=new Random(seed);
+            var taken=new System.Collections.Generic.HashSet<string>();
+            for(int i=0;i<team.Length;i++) team[i]=Recruitment.Roll(rng,i,taken);
+        }
 
         public void Advance(double seconds, double length)
         {

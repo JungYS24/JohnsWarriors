@@ -12,7 +12,7 @@ namespace JohnsWarriors.Presentation
         float baseZoom, phase;
         bool staging;
         Font korean;
-        static readonly string[] Jobs={"전사","사냥꾼","사제"};
+        static readonly string[] Jobs={"탱커","아처","바드","딜러","메이지"};
         static readonly string[] Tasks={"식사","훈련","휴식","대화","치료","대기"};
         static readonly string[] Results={"진행 대기","승리","패배","철수","시간 초과","검문 거부"};
         static readonly string[] Places={"라쿨러스","아르칸달","헤이븐"};
