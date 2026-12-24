@@ -57,7 +57,8 @@ namespace JohnsWarriors.Presentation
 
         void SetupSprites()
         {
-            korean=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR"},15);
+            ui.ResolveFonts();
+            korean=ui.time.font;
             camp=Backdrop(campArt,MapTall);
             ruins=Backdrop(ruinsArt);
             pass=Backdrop(passArt);
@@ -92,48 +93,6 @@ namespace JohnsWarriors.Presentation
                 shadows[i]=shadow;
                 if(i>=10) root.gameObject.SetActive(false);
             }
-        }
-
-        GUISkin parchment;
-        static Texture2D Panel(Color fill,Color trim)
-        {
-            var tex=new Texture2D(12,12,TextureFormat.RGBA32,false);
-            for(int x=0;x<12;x++) for(int y=0;y<12;y++){
-                int edge=Mathf.Min(Mathf.Min(x,11-x),Mathf.Min(y,11-y));
-                tex.SetPixel(x,y,edge==0?new Color(.08f,.045f,.065f):edge==1?trim:fill);
-            }
-            tex.filterMode=FilterMode.Point;
-            tex.Apply();
-            return tex;
-        }
-
-        void ApplyTheme()
-        {
-            if(!parchment){
-                parchment=Instantiate(GUI.skin);
-                parchment.font=korean;
-                var brass=new Color(.74f,.54f,.29f);
-                var paper=new Color(1,.92f,.77f);
-                var dusk=Panel(new Color(.105f,.076f,.105f,.94f),brass);
-                var oak=Panel(new Color(.26f,.17f,.16f),new Color(.46f,.31f,.21f));
-                var seal=Panel(new Color(.55f,.19f,.13f),brass);
-                var btn=parchment.button;
-                btn.border=new RectOffset(3,3,3,3);
-                btn.padding=new RectOffset(6,6,5,5);
-                btn.normal.background=oak;
-                btn.normal.textColor=paper;
-                foreach(var state in new[]{btn.hover,btn.active,btn.onNormal,btn.onHover,btn.onActive}){
-                    state.background=seal;
-                    state.textColor=Color.white;
-                }
-                parchment.box.border=btn.border;
-                parchment.box.normal.background=dusk;
-                parchment.box.normal.textColor=paper;
-                parchment.label.normal.textColor=paper;
-                parchment.toggle.normal.textColor=paper;
-                parchment.toggle.onNormal.textColor=paper;
-            }
-            GUI.skin=parchment;
         }
 
         readonly SpriteRenderer[] flames=new SpriteRenderer[10];
@@ -178,6 +137,7 @@ namespace JohnsWarriors.Presentation
 
         void LateUpdate()
         {
+            RefreshUI();
             scenery.sprite=staging?BattleArt:camp;
             float size=view.orthographicSize;
             float scale=staging?Mathf.Max(size/6,2*size*view.aspect/scenery.sprite.bounds.size.x):1;

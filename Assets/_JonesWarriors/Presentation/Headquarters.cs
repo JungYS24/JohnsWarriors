@@ -127,21 +127,20 @@ namespace JohnsWarriors.Presentation
                 var room=(Activity)i;
                 var p=view.WorldToScreenPoint(new Vector3(Center(room),Deck(Floor(room))+(Floor(room)==0?3.75f:2.95f),0))/UiScale;
                 float y=UiHeight-p.y;
-                if(p.x<52 || p.x>MapWidth-52 || y<108 || y>UiHeight-48 ||
-                    (p.x<505 && selected>=0 && y<185)) continue;
-                GUI.Box(new Rect(p.x-52,y-12,104,24),$"{Floor(room)+1}F   {Rooms[i]}");
+                var label=ui.rooms[i].rectTransform.parent as RectTransform;
+                bool show=p.x>=57 && p.x<=MapWidth-57 && y>=108 && y<=UiHeight-48 &&
+                    !(p.x<530 && HasSelection && y<185);
+                Visible(label,show);
+                if(show) label.anchoredPosition=new Vector2(p.x-label.rect.width*.5f,-y+label.rect.height*.5f);
             }
-            GUI.Box(new Rect(12,UiHeight-34,435,28),$"이동  WASD · 우클릭 드래그      확대  휠     {magnification*100:0}%");
-            if(GUI.Button(new Rect(452,UiHeight-34,127,28),"전체 보기  Home")) magnification=1;
-            if(selected>=0 && selected<game.team.Length && !game.left[selected] && !game.Away(selected)){
+            Write(ui.mapHelp,$"이동  WASD · 우클릭 드래그      확대  휠     {magnification*100:0}%");
+            Visible(ui.locate,HasSelection && !game.Away(selected));
+            if(HasSelection && !game.Away(selected)){
                 var target=crew[selected].position;
                 var room=game.team[selected].activity;
                 string location=routes[selected]?.flight>=0?"계단":Mathf.Abs(target.x)<2.55f?"복도":
                     Mathf.Abs(target.x-Center(room))<4.5f && Mathf.Abs(target.y-Deck(Floor(room)))<.01f?"도착":"이동";
-                if(GUI.Button(new Rect(180,145,272,28),$"{location}  ·  {Rooms[(int)room]}   |   용병 위치 보기")){
-                    magnification=2.5f;
-                    focus=target+Vector3.up*.8f;
-                }
+                Caption(ui.locate,$"{location}  ·  {Rooms[(int)room]}   |   용병 위치 보기");
             }
         }
     }

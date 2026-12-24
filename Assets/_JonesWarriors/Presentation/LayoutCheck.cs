@@ -1,6 +1,8 @@
 using UnityEngine;
 using System.Collections;
 using System.IO;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 using JohnsWarriors.Domain;
 
 namespace JohnsWarriors.Presentation
@@ -17,12 +19,33 @@ namespace JohnsWarriors.Presentation
             Destroy(image);
         }
 
+        bool Press(Button b)
+        {
+            if(!b.isActiveAndEnabled || !b.IsInteractable()) return false;
+            var rect=(RectTransform)b.transform;
+            Vector2 center=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(rect.rect.center));
+            if(!OverPanel(center) || hits[0].gameObject!=b.gameObject) return false;
+            return ExecuteEvents.Execute(b.gameObject,pointer,ExecuteEvents.pointerClickHandler);
+        }
+
         IEnumerator CheckLayout()
         {
             UnityEngine.Application.runInBackground=true;
             clock.speed=0;
             selected=2;
-            bool ok=true;
+            yield return null;
+            yield return null;
+            int count=ui.GetComponentsInChildren<RectTransform>(true).Length;
+            bool ok=EventSystem.current && ui.canvas && ui.raycaster && ui.time.font.HasCharacter('전');
+            ok &= ui.time.preferredWidth>0 && ui.time.mainTexture!=Texture2D.whiteTexture &&
+                ui.time.canvasRenderer.materialCount>0;
+            ok &= Press(ui.speeds[0]);
+            yield return Snapshot("pause");
+            ok &= ui.pause.activeSelf && Press(ui.resume);
+            clock.speed=0;
+            ok &= game.pauses==Pause.None && Press(ui.slot) && slot==2;
+            slot=1;
+            Debug.Log($"JW HUD input {ok}");
             foreach(var size in new[]{new Vector2Int(1024,768),new Vector2Int(1280,720),
                     new Vector2Int(1920,1080),new Vector2Int(1366,768)}){
                 Screen.SetResolution(size.x,size.y,false);
@@ -37,12 +60,20 @@ namespace JohnsWarriors.Presentation
                 ok &= OverPanel(new Vector2(Screen.width-120*UiScale,Screen.height*.5f));
                 tab=0;
                 yield return Snapshot("camp");
-                tab=1;
+                ok &= Press(ui.tabs[1]);
                 yield return Snapshot("dispatch");
-                tab=3;
+                ok &= tab==1 && ui.pages[1].isActiveAndEnabled && Press(ui.dispatch.regions[1]) && game.region==1;
+                ok &= Press(ui.dispatch.regions[0]) && game.region==0;
+                ok &= Press(ui.tabs[2]);
+                yield return Snapshot("records");
+                ok &= Press(ui.records.ledger) && showLedger && Press(ui.records.ledger) && !showLedger;
+                ok &= Press(ui.tabs[3]);
                 yield return Snapshot("demo");
-                tab=4;
+                ok &= Press(ui.demo.edit) && tab==1;
+                ok &= Press(ui.tabs[4]);
                 yield return Snapshot("company");
+                ok &= Press(ui.company.people[1]) && selected==1;
+                ok &= Press(ui.tabs[0]);
                 ok &= Screen.width==size.x && Screen.height==size.y;
                 ok &= UiWidth>=1023 && UiHeight>=719;
                 Debug.Log($"JW UI {Screen.width}x{Screen.height} {UiWidth:F1} {UiHeight:F1}");
@@ -103,7 +134,8 @@ namespace JohnsWarriors.Presentation
             selected=-1;
             yield return Snapshot("candidates");
             ok &= !flames[0].enabled && actors[1].color==Color.white;
-            for(int h=0;h<5;h++) ok &= game.Hire(h%3);
+            ok &= Press(ui.company.candidates[0]) && game.Staff==6;
+            for(int h=1;h<5;h++) ok &= game.Hire(h%3);
             game.clock.speed=0;
             tab=4;
             yield return Snapshot("expanded");
@@ -139,6 +171,9 @@ namespace JohnsWarriors.Presentation
             if(!ok){
                 Debug.LogError("JW cutaway or region regression");
             }
+            ok &= ui.battle.activeSelf && !ui.headquarters.activeSelf &&
+                ui.GetComponentsInChildren<RectTransform>(true).Length==count &&
+                Press(ui.arena.policy[0]) && game.policy==Policy.Safe;
             Debug.Log($"JW UI bounds and pointer {ok}");
             UnityEngine.Application.Quit(ok?0:1);
         }

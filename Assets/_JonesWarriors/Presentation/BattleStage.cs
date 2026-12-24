@@ -17,7 +17,6 @@ namespace JohnsWarriors.Presentation
         static readonly string[] Results={"진행 대기","승리","패배","철수","시간 초과","검문 거부"};
         static readonly string[] Places={"라쿨러스","아르칸달","헤이븐"};
         static readonly string[] Contracts={"상단 호송","사무소 물자 회수","초급 마물 조사"};
-        static readonly string[] Strategies={"안전","균형","성과"};
 
         const float Beat=.56f;
         readonly System.Collections.Generic.List<(int actor,int target,int damage,int hp)> actions=new();
@@ -121,23 +120,20 @@ namespace JohnsWarriors.Presentation
 
         void BattlePanel()
         {
-            GUILayout.BeginArea(new Rect(UiWidth/2-195,98,390,113),GUI.skin.box);
-            GUILayout.Label($"{Places[game.region]}  /  {Contracts[game.region]}     제 {(Playing?game.rounds:game.rounds+1)} 라운드 · 최대 12");
-            game.policy=(Policy)GUILayout.Toolbar((int)game.policy,Strategies);
-            if(GUILayout.Button(game.recall?"철수 요청 완료":"다음 라운드에 철수")) game.recall=true;
-            GUILayout.EndArea();
-            GUILayout.BeginArea(new Rect(14,UiHeight-133,260,126),GUI.skin.box);
+            var v=ui.arena;
+            Write(v.round,$"{Places[game.region]}  /  {Contracts[game.region]}     제 {(Playing?game.rounds:game.rounds+1)} 라운드 · 최대 12");
+            Highlight(v.policy,(int)game.policy);
+            Caption(v.recall,game.recall?"철수 요청 완료":"다음 라운드에 철수");
+            string health="";
             foreach(int i in game.Squad){
                 var m=game.team[i];
-                GUILayout.Label($"#{i+1} {Jobs[(int)m.job]}   체력 {shownHp[i]}/{m.maxHp}   렌 {m.ren}");
+                health+=$"#{i+1} {Jobs[(int)m.job]}   체력 {shownHp[i]}/{m.maxHp}   렌 {m.ren}\n";
             }
-            GUILayout.Label($"적 체력   ① {Mathf.Max(0,shownHp[10])}   ② {Mathf.Max(0,shownHp[11])}");
-            GUILayout.EndArea();
-            GUILayout.BeginArea(new Rect(UiWidth-310,UiHeight-160,300,150),GUI.skin.box);
+            Write(v.health,health+$"적 체력   ① {Mathf.Max(0,shownHp[10])}   ② {Mathf.Max(0,shownHp[11])}");
             int visible=game.battle.Count-(Playing?actions.Count-beatIndex-1:0);
-            if(visible==0) GUILayout.Label("전투 개시  ·  작전 방침을 선택하세요");
-            for(int i=Mathf.Max(0,visible-5);i<visible;i++) GUILayout.Label(game.battle[i]);
-            GUILayout.EndArea();
+            string log=visible==0?"전투 개시  ·  작전 방침을 선택하세요":"";
+            for(int i=Mathf.Max(0,visible-5);i<visible;i++) log+=game.battle[i]+"\n";
+            Write(v.log,log.TrimEnd());
         }
 
         void ImportOld()

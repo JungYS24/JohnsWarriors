@@ -56,6 +56,7 @@ public static class SpikeBuild
             camp.crew[i].position=new(-1.6f+(i%5-2)*2.05f,-2.25f+(i%2)*1.55f,0);
             camp.crew[i].gameObject.SetActive(i<5);
         }
+        UISceneBuilder.Ensure(camp);
         EditorSceneManager.SaveScene(scene,Scene);
         EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(Scene,true)};
     }
