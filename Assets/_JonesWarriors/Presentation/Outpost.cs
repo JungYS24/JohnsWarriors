@@ -137,7 +137,7 @@ namespace JohnsWarriors.Presentation
                 yield return null;
                 CaptureView("battle");
                 yield return null;
-                valid &= scenery.sprite==pass && staging && beasts[0].gameObject.activeSelf;
+                valid &= scenery.sprite==pass && game.region==0 && staging && beasts[0].gameObject.activeSelf;
                 game.clock.speed=3;
                 bool windup=false, strike=false, hurt=false;
                 for(int frame=0;(game.InCombat || Playing) && frame<1200;frame++){
@@ -154,7 +154,8 @@ namespace JohnsWarriors.Presentation
                 game.Advance(0,30);
                 game.clock.speed=0;
                 yield return null;
-                valid &= crew[0].gameObject.activeSelf && game.escortDone && game.report.completion==220 && game.economy.cash==953;
+                yield return null; // LateUpdate restores the hall after the final combat frame.
+                valid &= !staging && scenery.sprite==camp && crew[0].gameObject.activeSelf && game.escortDone && game.report.completion==220 && game.economy.cash==953;
                 Debug.Log($"JW CAMPAIGN {valid} cash={game.economy.cash} day={clock.Day} done={game.escortDone}");
                 UnityEngine.Application.Quit(valid?0:1);
                 yield break;

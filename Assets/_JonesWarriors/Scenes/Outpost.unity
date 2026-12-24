@@ -692,6 +692,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::JohnsWarriors.Presentation.Outpost
   sheet: {fileID: 2800000, guid: 570996c1a08111748816f0af19d1e0af, type: 3}
   campArt: {fileID: 2800000, guid: 124dcf22e13f03b4480b612e890e0eb4, type: 3}
+  ruinsArt: {fileID: 2800000, guid: 5b90d23e6b044f389cea08eefa9035c2, type: 3}
   passArt: {fileID: 2800000, guid: 8b863d6fd57643a40b41c976a3be8349, type: 3}
   scenery: {fileID: 1829672706}
   poses:

@@ -108,13 +108,13 @@ namespace JohnsWarriors.Presentation
                 int i=ids[k];
                 actors[i].flipX=false;
                 crew[i].localScale=Vector3.one*1.28f*width;
-                Animate(i,i,new Vector3((-1.55f-k*2.05f)*width,-1.85f+(k%2)*.48f,0),1);
+                Animate(i,i,new Vector3((-1.55f-k*2.05f)*width,-2.18f+(k%2)*.42f,0),1);
             }
             for(int i=0;i<2;i++){
                 bool impact=Playing && actions[beatIndex].target==10+i;
                 beasts[i].gameObject.SetActive(shownHp[10+i]>0 || impact);
                 beasts[i].localScale=Vector3.one*1.56f*width;
-                Animate(i+10,i+10,new Vector3((2.05f+2.7f*i)*width,-1.82f+i*.5f,0),-1);
+                Animate(i+10,i+10,new Vector3((2.05f+2.7f*i)*width,-2.15f+i*.42f,0),-1);
             }
             return true;
         }

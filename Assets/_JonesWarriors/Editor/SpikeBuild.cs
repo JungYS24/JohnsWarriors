@@ -19,7 +19,7 @@ public static class SpikeBuild
         importer.npotScale=TextureImporterNPOTScale.None;
         importer.textureCompression=TextureImporterCompression.Uncompressed;
         importer.wrapMode=TextureWrapMode.Clamp;
-        importer.alphaIsTransparency=name!="Camp" && name!="Pass";
+        importer.alphaIsTransparency=name!="Camp" && name!="Pass" && name!="Ruins";
         importer.mipmapEnabled=true;
         importer.filterMode=FilterMode.Trilinear;
         importer.SaveAndReimport();
@@ -37,6 +37,7 @@ public static class SpikeBuild
                 throw new System.Exception("Frame atlas grid mismatch");
         camp.campArt=Art("Camp");
         camp.passArt=Art("Pass");
+        camp.ruinsArt=Art("Ruins");
         camp.view=new GameObject("Main Camera").AddComponent<Camera>();
         camp.view.tag="MainCamera";
         camp.view.gameObject.AddComponent<AudioListener>();

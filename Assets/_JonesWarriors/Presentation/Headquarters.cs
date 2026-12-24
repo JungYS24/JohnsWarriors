@@ -5,22 +5,29 @@ namespace JohnsWarriors.Presentation
 {
     public partial class Outpost
     {
-        // One horizontal path per floor. Stair flights alternate direction.
-        static readonly string[] Rooms={"식당","훈련장","숙소","주점","의무실","중앙 로비"};
+        // Camp.png is a 1672 x 941 cutaway. Coordinates are measured from its top left.
+        const float MapSpan=27, MapTall=MapSpan*941/1672;
+        static readonly string[] Rooms={"식당·주점","훈련장","숙소","서재·대화","의무실","접수 로비"};
         static int Floor(Activity room) => room switch {
-            Activity.Rest or Activity.Treat=>2, Activity.Eat or Activity.Talk=>1, _=>0
+            Activity.Rest or Activity.Talk=>2, Activity.Train or Activity.Treat=>1, _=>0
         };
-        static float Center(Activity room) => room is Activity.Rest or Activity.Eat or Activity.Train ? -8.5f:8.5f;
-        static float Deck(int floor) => -5.4f+4*floor;
-        static Vector3 Landing(int floor) => new(floor==1?1.65f:-1.65f,Deck(floor),0);
+        static float Center(Activity room) => room is Activity.Rest or Activity.Eat or Activity.Train ? -7f:7f;
+        static float Deck(int floor) => MapTall*(.5f-(floor==0?900:floor==1?582:342)/941f);
+        static Vector3 Landing(int floor) => new(floor==0?-.25f:1.25f,Deck(floor),0);
+        static Vector3 Turn(int lower) => new(lower==0?1.6f:-.65f,MapTall*(.5f-(lower==0?731:453)/941f),0);
 
         class Traveler
         {
             public int floor, flight=-1;
             public bool present;
+            bool turned;
             public Vector3 Next(Vector3 pos,int destination,Vector3 seat)
             {
+                // Finish the current flight before reacting to a new assignment.
                 if(flight>=0){
+                    var turn=Turn(Mathf.Min(floor,flight));
+                    if(!turned && pos!=turn) return turn;
+                    turned=true;
                     if(pos!=Landing(flight)) return Landing(flight);
                     floor=flight;
                     flight=-1;
@@ -28,7 +35,8 @@ namespace JohnsWarriors.Presentation
                 if(floor==destination) return seat;
                 if(pos!=Landing(floor)) return Landing(floor);
                 flight=floor+(destination>floor?1:-1);
-                return Landing(flight);
+                turned=false;
+                return Turn(Mathf.Min(floor,flight));
             }
         }
         readonly Traveler[] routes=new Traveler[10];
@@ -58,7 +66,7 @@ namespace JohnsWarriors.Presentation
                 route.floor=displayed==game?0:floor;
                 route.flight=-1;
                 route.present=true;
-                unit.position=displayed==game?new Vector3(12.2f-.82f*i,Deck(0),0):seat;
+                unit.position=displayed==game?new Vector3(11.4f-.87f*i,Deck(0),0):seat;
                 actors[i].sprite=frames[i,0];
                 actors[i].flipX=unit.position.x>seat.x || (m.partner>=0?i>m.partner:rank>=count*.5f);
             }
@@ -77,7 +85,7 @@ namespace JohnsWarriors.Presentation
         bool dragging;
         float MapWidth=>UiWidth-310;
         float MapHeight=>UiHeight-212;
-        float Fit=>Mathf.Min(MapWidth/27,MapHeight/13);
+        float Fit=>Mathf.Min(MapWidth/MapSpan,MapHeight/MapTall);
         Vector2 MapCenter=>new(MapWidth*.5f,MapHeight*.5f+36);
 
         void Navigate(Vector2 direction,float seconds,float wheel,Vector2 mouse,bool drag)
@@ -91,8 +99,8 @@ namespace JohnsWarriors.Presentation
             if(drag && dragging) focus+=(lastPointer-pointer)/scale;
             dragging=drag;
             lastPointer=pointer;
-            float x=Mathf.Max(0,13.5f-MapWidth/(2*scale));
-            float y=Mathf.Max(0,6.5f-MapHeight/(2*scale));
+            float x=Mathf.Max(0,MapSpan/2-MapWidth/(2*scale));
+            float y=Mathf.Max(0,MapTall/2-MapHeight/(2*scale));
             focus=new Vector2(Mathf.Clamp(focus.x,-x,x),Mathf.Clamp(focus.y,-y,y));
             view.orthographicSize=UiHeight/(2*scale);
             Vector2 pos=focus+(new Vector2(UiWidth,UiHeight)*.5f-MapCenter)/scale;
@@ -117,7 +125,7 @@ namespace JohnsWarriors.Presentation
         {
             for(int i=0;i<Rooms.Length;i++){
                 var room=(Activity)i;
-                var p=view.WorldToScreenPoint(new Vector3(Center(room),Deck(Floor(room))+2.95f,0))/UiScale;
+                var p=view.WorldToScreenPoint(new Vector3(Center(room),Deck(Floor(room))+(Floor(room)==0?3.75f:2.95f),0))/UiScale;
                 float y=UiHeight-p.y;
                 if(p.x<52 || p.x>MapWidth-52 || y<108 || y>UiHeight-48 ||
                     (p.x<505 && selected>=0 && y<185)) continue;
@@ -128,7 +136,7 @@ namespace JohnsWarriors.Presentation
             if(selected>=0 && selected<game.team.Length && !game.left[selected] && !game.Away(selected)){
                 var target=crew[selected].position;
                 var room=game.team[selected].activity;
-                string location=routes[selected]?.flight>=0?"계단":Mathf.Abs(target.x)<4?"복도":
+                string location=routes[selected]?.flight>=0?"계단":Mathf.Abs(target.x)<2.55f?"복도":
                     Mathf.Abs(target.x-Center(room))<4.5f && Mathf.Abs(target.y-Deck(Floor(room)))<.01f?"도착":"이동";
                 if(GUI.Button(new Rect(180,145,272,28),$"{location}  ·  {Rooms[(int)room]}   |   용병 위치 보기")){
                     magnification=2.5f;

@@ -48,10 +48,13 @@ namespace JohnsWarriors.Presentation
                 Debug.Log($"JW UI {Screen.width}x{Screen.height} {UiWidth:F1} {UiHeight:F1}");
             }
             clock.speed=1;
-            game.team[0].activity=Activity.Treat;
+            ok &= scenery.sprite==camp && camp.texture==campArt;
+            ok &= Floor(Activity.Eat)==0 && Floor(Activity.Wait)==0 && Floor(Activity.Train)==1 &&
+                Floor(Activity.Treat)==1 && Floor(Activity.Rest)==2 && Floor(Activity.Talk)==2;
+            game.team[0].activity=Activity.Rest;
             bool stepA=false,stepB=false,hall=false,stairs=false;
             Time.captureFramerate=60;
-            for(int n=0;n<540;n++){
+            for(int n=0;n<650;n++){
                 yield return null;
                 stepA|=actors[0].sprite==frames[0,1];
                 stepB|=actors[0].sprite==frames[0,2];
@@ -69,7 +72,12 @@ namespace JohnsWarriors.Presentation
             }
             Debug.Log($"JW stride {stepA} {stepB}");
             Debug.Log($"JW route hall={hall} stairs={stairs} end={crew[0].position} prior={ok}");
-            ok &= hall && stairs && stepA && stepB && routes[0].floor==2 && crew[0].position.x==8.5f;
+            ok &= hall && stairs && stepA && stepB && routes[0].floor==2 && crew[0].position.x==Center(Activity.Rest);
+            game.team[0].activity=Activity.Treat;
+            for(int n=0;n<480;n++) yield return null;
+            ok &= routes[0].floor==1 && crew[0].position==new Vector3(Center(Activity.Treat),Deck(1),0);
+            Debug.Log($"JW clinic {crew[0].position} valid={ok}");
+            Time.captureFramerate=0;
             var center=MapCenter*UiScale;
             Navigate(Vector2.zero,0,4,center,true);
             Navigate(Vector2.zero,0,0,center+new Vector2(50,50),true);
@@ -119,6 +127,17 @@ namespace JohnsWarriors.Presentation
                 Screen.SetResolution(size.x,size.y,false);
                 for(int k=0;k<10;k++) yield return null;
                 yield return Snapshot("battle");
+                ok &= scenery.sprite==pass && scenery.sprite.texture==passArt;
+            }
+            // Freeze playback and preview the same frame with each contract backdrop.
+            game.region=1;
+            yield return Snapshot("ruins");
+            ok &= scenery.sprite==ruins && scenery.sprite.texture==ruinsArt && ruinsArt!=passArt;
+            game.region=0;
+            yield return new WaitForEndOfFrame();
+            ok &= scenery.sprite==pass;
+            if(!ok){
+                Debug.LogError("JW cutaway or region regression");
             }
             Debug.Log($"JW UI bounds and pointer {ok}");
             UnityEngine.Application.Quit(ok?0:1);

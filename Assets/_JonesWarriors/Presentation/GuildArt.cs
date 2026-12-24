@@ -5,7 +5,7 @@ namespace JohnsWarriors.Presentation
 {
     public partial class Outpost
     {
-        public Texture2D sheet, campArt, passArt;
+        public Texture2D sheet, campArt, passArt, ruinsArt;
         public SpriteRenderer scenery;
         public Texture2D[] poses;
         readonly Sprite[,] frames=new Sprite[12,6];
@@ -24,7 +24,8 @@ namespace JohnsWarriors.Presentation
         }
         readonly SpriteRenderer[] actors=new SpriteRenderer[12];
         readonly SpriteRenderer[] shadows=new SpriteRenderer[12];
-        Sprite camp, pass;
+        Sprite camp, pass, ruins;
+        Sprite BattleArt => game.region==1 ? ruins : pass;
 
         static Sprite SheetCell(Texture2D atlas,int cell)
         {
@@ -33,8 +34,8 @@ namespace JohnsWarriors.Presentation
                 new Vector2(.5f,.06f),h/2f,0,SpriteMeshType.FullRect);
         }
 
-        static Sprite Backdrop(Texture2D art) =>
-            Sprite.Create(art,new Rect(0,0,art.width,art.height),Vector2.one*.5f,art.height/12f);
+        static Sprite Backdrop(Texture2D art,float height=12) =>
+            Sprite.Create(art,new Rect(0,0,art.width,art.height),Vector2.one*.5f,art.height/height,0,SpriteMeshType.FullRect);
 
         readonly Sprite[,] cells=new Sprite[6,6];
         readonly MercenaryState[] bound=new MercenaryState[10];
@@ -57,7 +58,8 @@ namespace JohnsWarriors.Presentation
         void SetupSprites()
         {
             korean=Font.CreateDynamicFontFromOSFont(new[]{"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR"},15);
-            camp=new GuildHall().Build();
+            camp=Backdrop(campArt,MapTall);
+            ruins=Backdrop(ruinsArt);
             pass=Backdrop(passArt);
             scenery.sprite=camp;
             scenery.sortingOrder=-2000;
@@ -176,11 +178,12 @@ namespace JohnsWarriors.Presentation
 
         void LateUpdate()
         {
-            scenery.sprite=staging?pass:camp;
+            scenery.sprite=staging?BattleArt:camp;
             float size=view.orthographicSize;
-            float scale=staging?Mathf.Max(size/6,2*size*view.aspect/pass.bounds.size.x):1;
+            float scale=staging?Mathf.Max(size/6,2*size*view.aspect/scenery.sprite.bounds.size.x):1;
             scenery.transform.localScale=Vector3.one*scale;
-            scenery.transform.position=Vector3.forward;
+            // Anchor the arena floor when a wide screen crops the sky.
+            scenery.transform.position=Vector3.forward+Vector3.up*(staging?(6*scale-size)*.5f:0);
             for(int i=0;i<actors.Length;i++){
                 var a=actors[i];
                 if(!a.gameObject.activeSelf) continue;
