@@ -14,12 +14,19 @@ static class RecruitmentCheck
         var traits=new HashSet<string>();
         var personalities=new HashSet<string>();
         var taken=new HashSet<string>();
+        var colors=new Dictionary<string,(int total,int hair,int eye)>();
         int elf=0,nature=0,single=0,doubled=0,east=0,leader=0;
         for(int i=0;i<30000;i++){
             taken.Clear();
             var m=Recruitment.Roll(rng,i,taken);
             if(!Recruitment.Valid(m) || m.stats.Length!=5 || Array.Exists(m.stats,x=>x<=0))
                 throw new Exception("invalid mercenary");
+            colors.TryGetValue(m.race,out var c);
+            var (hair,eye)=m.race switch {
+                "인간"=>(0x895744,0x975735), "엘프"=>(0xE6B861,0x369D75),
+                "마족"=>(0x413949,0xC63451), _=>(0x895744,0xD59223)
+            };
+            colors[m.race]=(c.total+1,c.hair+(m.hairRgb==hair?1:0),c.eye+(m.irisRgb==eye?1:0));
             pairs.Add(m.race+"-"+m.origin);
             careers.Add(m.job);
             personalities.Add(m.personality);
@@ -37,6 +44,21 @@ static class RecruitmentCheck
             Math.Abs(nature/(double)elf-.60)>.03 || Math.Abs(single-6900)>400 ||
             Math.Abs(doubled-600)>120 || leader<east*.09) throw new Exception("recruitment distribution");
 
+        foreach(var pair in colors){
+            var (h,e)=pair.Key switch { "인간"=>(34,45), "엘프"=>(30,40), "마족"=>(31,40), _=>(32,36) };
+            var c=pair.Value;
+            if(Math.Abs(100d*c.hair/c.total-h)>3 || Math.Abs(100d*c.eye/c.total-e)>3)
+                throw new Exception("palette weights "+pair.Key);
+        }
+        var hero=new MercenaryState(0,Job.Bard){name=Recruitment.Protagonist};
+        Recruitment.AssignColors(hero);
+        if(hero.hairRgb!=0 || hero.irisRgb!=0) throw new Exception("hero recolored");
+        var old=new SimulationRunner(1234){version=6};
+        string legacy=System.Text.RegularExpressions.Regex.Replace(JsonUtility.ToJson(old),
+            ",\"(hairRgb|irisRgb)\":[0-9]+","");
+        var migrated=SaveService.Upgrade(legacy,6);
+        if(JsonUtility.ToJson(migrated)!=JsonUtility.ToJson(new SimulationRunner(1234))) throw new Exception("v6 appearance");
+        Debug.Log("JW COLORS PASS | 30000 rolls, 4 races, Leila, v6");
         var game=new SimulationRunner(1234);
         if(!game.Leave(1)) throw new Exception("vacancy");
         SaveService.Save(path,game);

@@ -24,7 +24,7 @@ namespace JohnsWarriors.Presentation
             ConnectUI();
             game.interactive=true;
             if(System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwDemo")){
-                tab=3;
+                tab=3; manageOpen=true;
                 game.pauses|=Pause.User;
             }
             smoke=System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwSmoke");
@@ -32,7 +32,7 @@ namespace JohnsWarriors.Presentation
         }
         int selected = -1, confirm=-1;
         int slot=1, tab;
-        string notice="";
+
         string PathForSlot => System.IO.Path.Combine(UnityEngine.Application.persistentDataPath,$"outpost-{slot}.json");
 
         void Store(bool write)
@@ -64,6 +64,7 @@ namespace JohnsWarriors.Presentation
 
         void Update()
         {
+            OverlayInput();
             if(stopAfterBattle && !game.InCombat && !Playing){
                 stopAfterBattle=false;
                 game.pauses|=Pause.User;

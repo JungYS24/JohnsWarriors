@@ -73,19 +73,71 @@ namespace JohnsWarriors.Presentation
         bool CanForge => game.forgeDue==0 && game.economy.cash>=10 && game.economy.iron>=3;
         bool CanExpand => game.lodgeDue==0 && game.economy.beds<10 && game.economy.wood>=15 && game.economy.cash>=250;
 
+        bool manageOpen,menuOpen,detailsOpen,showSigns;
+        float noticeUntil;
+        string message="";
+        string notice {
+            get=>message;
+            set { message=value; noticeUntil=Time.unscaledTime+3; }
+        }
+
+        void ToggleManagement()
+        {
+            manageOpen=!manageOpen;
+            menuOpen=false;
+            confirm=-1;
+        }
+
+        void OverlayInput()
+        {
+            if(smoke) return;
+            bool battle=game.InCombat || Playing;
+            if(Input.GetKeyDown(KeyCode.Escape)){
+                if(menuOpen) menuOpen=false;
+                else if(battle && detailsOpen) detailsOpen=false;
+                else if(!battle && manageOpen) ToggleManagement();
+                else if(!battle && HasSelection) selected=confirm=-1;
+                else menuOpen=true;
+            }
+            if(Input.GetKeyDown(KeyCode.Tab)){
+                if(battle){ detailsOpen=!detailsOpen; menuOpen=false; }
+                else if(game.pending.Count==0) ToggleManagement();
+            }
+        }
+
+        void CompactView(bool atBase,bool fighting)
+        {
+            Visible(ui.options,menuOpen && !smoke);
+            Caption(ui.menu,menuOpen?"닫기":"메뉴");
+            Visible(ui.drawer,atBase && manageOpen);
+            Visible(ui.resources.transform.parent,atBase && manageOpen);
+            Visible(ui.signs,atBase && menuOpen);
+            Visible(ui.home,atBase && menuOpen);
+            Visible(ui.mapHelp.transform.parent,atBase && menuOpen);
+            Caption(ui.signs,showSigns?"시설 이름 끄기":"시설 이름 켜기");
+            Caption(ui.manage,manageOpen?"닫기":"관리");
+            Caption(ui.details,detailsOpen?"닫기":"전황");
+            Visible(ui.arena.health.transform.parent,fighting && detailsOpen);
+            Visible(ui.arena.log.transform.parent,fighting && detailsOpen);
+        }
+
         void ConnectUI()
         {
             if(!ui) throw new InvalidOperationException("Tools/용병주식회사/Generate UI Hierarchy");
+            ui.manage.onClick.AddListener(ToggleManagement);
+            ui.details.onClick.AddListener(()=>{ detailsOpen=!detailsOpen; menuOpen=false; });
+            ui.menu.onClick.AddListener(()=>{ menuOpen=!menuOpen; if(menuOpen) manageOpen=false; });
+            ui.signs.onClick.AddListener(()=>showSigns=!showSigns);
             BindButtons(ui.tabs,Tab);
             BindButtons(ui.speeds,Speed);
             ui.resume.onClick.AddListener(()=>Speed(Mathf.Max(1,clock.speed)));
             ui.save.onClick.AddListener(()=>Store(true));
             ui.load.onClick.AddListener(()=>Store(false));
             ui.slot.onClick.AddListener(()=>{slot=slot%3+1;notice="";});
-            ui.home.onClick.AddListener(()=>magnification=1);
+            ui.home.onClick.AddListener(ResetView);
             ui.locate.onClick.AddListener(()=>{
                 if(!HasSelection || game.Away(selected)) return;
-                magnification=2.5f; focus=crew[selected].position+Vector3.up*.8f;
+                manageOpen=false; magnification=2.5f; focus=crew[selected].position+Vector3.up*.8f;
             });
             ui.treatment.onClick.AddListener(()=>{
                 if(CanAssign) game.team[selected].treatment=!game.team[selected].treatment;
@@ -126,18 +178,19 @@ namespace JohnsWarriors.Presentation
             bool fighting=game.InCombat || Playing;
             bool decision=!fighting && game.pending.Count>0;
             bool atBase=!smoke && !fighting && !decision;
+            CompactView(atBase,fighting);
             Visible(ui.headquarters,atBase);
             Visible(ui.battle,!smoke && fighting);
             Visible(ui.decision,!smoke && decision);
             Visible(ui.pause,!smoke && (game.pauses & Pause.User)!=0);
             int speed=(game.pauses & ~Pause.Combat)==Pause.None?clock.speed:0;
-            Write(ui.time,$"제 {clock.Day}일   S{clock.Slot}   {clock.elapsed:00}초   |   {speed}x");
+            Write(ui.time,$"{clock.Day}일   S{clock.Slot}   {clock.elapsed:00}초");
             Highlight(ui.speeds,speed);
             ui.save.interactable=ui.load.interactable=!Playing;
-            Write(ui.selected,selected<0?"용병 선택":$"용병 #{selected+1:00}");
+            Write(ui.selected,"Tab  관리 / 전황     ·     Esc  닫기");
             Visible(ui.slot,!smoke);
             Caption(ui.slot,$"슬롯 {slot}");
-            Visible(ui.notice.transform.parent,!smoke && notice.Length>0);
+            Visible(ui.notice.transform.parent,!smoke && notice.Length>0 && Time.unscaledTime<noticeUntil);
             ui.notice.text=notice;
             if(smoke) return;
             if(fighting){ BattlePanel(); return; }
@@ -158,6 +211,7 @@ namespace JohnsWarriors.Presentation
                 Caption(ui.treatment,m.treatment?"치료 취소":"치료 예약");
             }
             HouseLabels();
+            if(!manageOpen) return;
             Highlight(ui.tabs,tab);
             for(int i=0;i<ui.pages.Length;i++) Visible(ui.pages[i],i==tab);
             switch(tab){

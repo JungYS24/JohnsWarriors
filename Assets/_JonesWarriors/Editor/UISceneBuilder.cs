@@ -66,6 +66,7 @@ public static class UISceneBuilder
             if(!Application.isBatchMode) ui.ResolveFonts();
             EditorUtility.SetDirty(ui);
         }
+        if(!ui.manage) Compact(ui);
         var so=new SerializedObject(host);
         so.FindProperty("ui").objectReferenceValue=ui;
         so.ApplyModifiedProperties();
@@ -240,6 +241,117 @@ public static class UISceneBuilder
         u.resume=ButtonAt(At(paused,"재개",TL,112,-6,110,36),"계속하기");
         u.pause.SetActive(false);
     }
+    // Migrate existing controls in place so scene references and Inspector edits survive.
+    static void Compact(OutpostUI u)
+    {
+        var tl=TL;
+        var top=new Vector2(.5f,1);
+        var bottom=new Vector2(.5f,0);
+        var hud=u.headquarters.transform;
+        var fight=u.battle.transform;
+        var bar=u.time.transform.parent;
+        var system=bar.parent;
+        var side=u.pages[0].transform.parent;
+        var orders=u.arena.recall.transform.parent;
+        static void Place(Transform item,Vector2 anchor,float x,float y,float w,float h){
+            var r=(RectTransform)item;
+            r.anchorMin=r.anchorMax=r.pivot=anchor;
+            r.sizeDelta=new Vector2(w,h);
+            r.anchoredPosition=new Vector2(x,y);
+        }
+        var ink=new Color(.105f,.078f,.115f,.91f);
+        var copper=new Color(.46f,.255f,.17f,.98f);
+        var gold=new Color(1,.81f,.49f);
+        var tile=AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+        void Card(Transform node,Color color){
+            var image=node.GetComponent<Image>();
+            image.color=color;
+            if(tile){image.sprite=tile; image.type=Image.Type.Sliced;}
+        }
+        void Style(Button b,string title,Color color){
+            Card(b.transform,color);
+            var t=b.GetComponentInChildren<Text>(true);
+            t.text=title;
+            t.fontStyle=FontStyle.Bold;
+        }
+        Place(bar,tl,14,-12,311,38);
+        Card(bar,ink);
+        Place(u.time.transform,tl,6,0,134,38);
+        u.time.text="1일   S1   00초";
+        u.time.color=gold;
+        u.time.fontStyle=FontStyle.Bold;
+        Place(u.speeds[0].transform.parent,tl,144,-4,163,30);
+        for(int i=0;i<4;i++) Style(u.speeds[i],i==0?"II":i+"x",new Color(.37f,.28f,.23f,.82f));
+        // The resume control replaces pause in the same footprint.
+        Place(u.pause.transform,tl,158,-16,39,30);
+        u.pause.transform.GetChild(0).gameObject.SetActive(false);
+        Place(u.resume.transform,tl,0,0,39,30);
+        Style(u.resume,"재개",copper);
+        u.manage=ButtonAt(At(hud,"관리 열기",TR,-96,-12,83,38),"관리");
+        Style(u.manage,"관리",copper);
+        u.menu=ButtonAt(At(system,"메뉴 열기",TR,-14,-12,76,38),"메뉴");
+        Style(u.menu,"메뉴",ink);
+        u.drawer=side.gameObject;
+        var drawer=(RectTransform)side;
+        drawer.anchoredPosition=new Vector2(-14,-57);
+        drawer.sizeDelta=new Vector2(298,-71);
+        Card(side,new Color(.095f,.069f,.098f,.96f));
+        Place(u.resources.transform.parent,tl,14,-57,408,32);
+        Card(u.resources.transform.parent,ink);
+        Place(u.selection.transform,tl,14,-96,452,80);
+        Card(u.summary.transform.parent,ink);
+        u.resources.transform.parent.gameObject.SetActive(false);
+        u.drawer.SetActive(false);
+
+        var menu=At(system,"메뉴 · 저장과 조작",TR,-14,-57,310,85);
+        u.options=menu.gameObject;
+        Paint(menu,ink);
+        Card(menu,ink);
+        u.slot.transform.SetParent(menu,false);
+        u.save.transform.SetParent(menu,false);
+        u.load.transform.SetParent(menu,false);
+        u.selected.transform.SetParent(menu,false);
+        Place(u.slot.transform,tl,8,-8,93,33);
+        Place(u.save.transform,tl,107,-8,88,33);
+        Place(u.load.transform,tl,201,-8,101,33);
+        Place(u.selected.transform,tl,8,-45,294,31);
+        u.selected.color=gold;
+        u.options.SetActive(false);
+        Place(u.home.transform,TR,-14,-148,149,34);
+        u.home.GetComponentInChildren<Text>(true).text="시점 초기화   Home";
+        u.signs=ButtonAt(At(hud,"시설 표지 전환",TR,-169,-148,155,34),"시설 이름 켜기");
+        Place(u.mapHelp.transform.parent,TR,-14,-188,310,34);
+        u.mapHelp.fontSize=13;
+        u.home.gameObject.SetActive(false);
+        u.signs.gameObject.SetActive(false);
+        u.mapHelp.transform.parent.gameObject.SetActive(false);
+        foreach(var room in u.rooms) room.transform.parent.gameObject.SetActive(false);
+        Place(u.notice.transform.parent,top,0,-60,350,32);
+
+        u.details=ButtonAt(At(fight,"전황 열기",TR,-96,-12,83,38),"전황");
+        Style(u.details,"전황",copper);
+        u.arena.round.transform.SetParent(fight,false);
+        Place(u.arena.round.transform,top,0,-12,348,38);
+        u.arena.round.fontSize=14;
+        u.arena.round.color=gold;
+        var plate=At(fight,"계약",top,0,-12,348,38);
+        Paint(plate,ink,false);
+        Card(plate,ink);
+        u.arena.round.transform.SetParent(plate,false);
+        Place(u.arena.round.transform,tl,0,0,348,38);
+        Place(orders,bottom,0,12,403,42);
+        Card(orders,ink);
+        Place(u.arena.policy[0].transform.parent,tl,5,-5,219,32);
+        Place(u.arena.recall.transform,tl,230,-5,168,32);
+        Place(u.arena.health.transform.parent,Vector2.zero,14,65,288,108);
+        Place(u.arena.log.transform.parent,Vector2.right,-14,65,318,138);
+        Card(u.arena.health.transform.parent,ink);
+        Card(u.arena.log.transform.parent,ink);
+        u.arena.health.transform.parent.gameObject.SetActive(false);
+        u.arena.log.transform.parent.gameObject.SetActive(false);
+        EditorUtility.SetDirty(u);
+    }
+
     static void Camp(Transform p,OutpostUI.BaseView b)
     {
         b.stock=Line(p,"재고","철괴 3   목재 15   침상 5   검 0");

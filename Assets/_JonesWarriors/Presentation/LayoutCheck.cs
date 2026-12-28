@@ -28,6 +28,41 @@ namespace JohnsWarriors.Presentation
             return ExecuteEvents.Execute(b.gameObject,pointer,ExecuteEvents.pointerClickHandler);
         }
 
+        // Exercise each weapon on the same hired anchor without rolling a new appearance.
+        IEnumerator CheckWeapons(int id)
+        {
+            var member=game.team[id];
+            var original=member.job;
+            var rig=actors[id].Rig;
+            var saved=actions[beatIndex];
+            float time=phase;
+            int[] health=(int[])shownHp.Clone();
+            string[] expected={"Shield","Bow","Lyre","Weapon_1","Staff"};
+            bool valid=true;
+            foreach(Job job in System.Enum.GetValues(typeof(Job))){
+                member.job=job;
+                rig.Dress(member);
+                actions[beatIndex]=(id,10,1,health[10]);
+                phase=Beat*(job==Job.Dealer || job==Job.Tank?.39f:.28f);
+                yield return Snapshot("weapon-"+job);
+                valid &= rig.Visible && rig.Weapon.CorrectRegion && rig.Matches(member) && rig.Weapon.Equipped==expected[(int)job] &&
+                    cue && cue.enabled && (rig.Clip=="Atteck_1" || rig.Clip=="Atteck_2");
+                if(job==Job.Tank || job==Job.Bard){
+                    actions[beatIndex]=(id,6,job==Job.Bard?-1:0,health[6]);
+                    phase=Beat*.46f;
+                    yield return Snapshot("support-"+job);
+                    valid &= cue.enabled && cue.sprite==cues[job==Job.Bard?5:4];
+                }
+            }
+            member.job=original;
+            rig.Dress(member);
+            actions[beatIndex]=saved;
+            phase=time;
+            health.CopyTo(shownHp,0);
+            Debug.Log("JW 5 weapons and support "+valid);
+            if(!valid) UnityEngine.Application.Quit(1);
+        }
+
         IEnumerator CheckLayout()
         {
             UnityEngine.Application.runInBackground=true;
@@ -40,27 +75,48 @@ namespace JohnsWarriors.Presentation
             ok &= ui.time.preferredWidth>0 && ui.time.mainTexture!=Texture2D.whiteTexture &&
                 ui.time.canvasRenderer.materialCount>0;
             ok &= System.Array.TrueForAll(actors,a=>a.Rig!=null && a.Rig.Clip=="Idle");
+            for(int i=0;i<game.team.Length;i++) ok &= actors[i].Rig.Matches(game.team[i]);
             ok &= Press(ui.speeds[0]);
             yield return Snapshot("pause");
             ok &= ui.pause.activeSelf && Press(ui.resume);
             clock.speed=0;
-            ok &= game.pauses==Pause.None && Press(ui.slot) && slot==2;
+            ok &= game.pauses==Pause.None && Press(ui.menu);
+            for(int frame=0;frame<10;frame++) yield return null;
+            yield return Snapshot("menu");
+            ok &= Press(ui.slot) && slot==2 && Press(ui.signs) && showSigns;
+            ok &= Press(ui.signs) && !showSigns && Press(ui.menu);
+            yield return null;
             slot=1;
             Debug.Log($"JW HUD input {ok}");
-            foreach(var size in new[]{new Vector2Int(1024,768),new Vector2Int(1280,720),
+            foreach(var size in new[]{new Vector2Int(1024,768),new Vector2Int(1680,720),new Vector2Int(1280,720),
                     new Vector2Int(1920,1080),new Vector2Int(1366,768)}){
                 Screen.SetResolution(size.x,size.y,false);
                 for(int k=0;k<10;k++) yield return null;
                 for(int i=0;i<5;i++){
                     var pixel=view.WorldToScreenPoint(crew[i].position+Vector3.up);
-                    ok &= !OverPanel(pixel);
+                    ok &= !OverPanel(pixel) && pixel.x>0 && pixel.x<Screen.width &&
+                        pixel.y>0 && pixel.y<Screen.height;
                     SelectAt(view.ScreenPointToRay(pixel));
                     ok &= selected==i;
                 }
-                selected=2;
-                ok &= OverPanel(new Vector2(Screen.width-120*UiScale,Screen.height*.5f));
+                selected=-1;
                 tab=0;
                 yield return Snapshot("camp");
+                if(size.x==1280){
+                    ok &= Press(ui.menu);
+                    yield return Snapshot("menu");
+                    ok &= Press(ui.menu);
+                    yield return null;
+                }
+                var backdrop=scenery.bounds;
+                var lower=view.ViewportToWorldPoint(new Vector3(0,0,10));
+                var upper=view.ViewportToWorldPoint(new Vector3(1,1,10));
+                ok &= lower.x>=backdrop.min.x-.001f && lower.y>=backdrop.min.y-.001f &&
+                    upper.x<=backdrop.max.x+.001f && upper.y<=backdrop.max.y+.001f;
+                var edge=new Vector2(Screen.width-120*UiScale,Screen.height*.5f);
+                ok &= !OverPanel(edge) && !ui.drawer.activeSelf && Press(ui.manage);
+                yield return Snapshot("manage");
+                ok &= OverPanel(edge) && ui.drawer.activeSelf;
                 ok &= Press(ui.tabs[1]);
                 yield return Snapshot("dispatch");
                 ok &= tab==1 && ui.pages[1].isActiveAndEnabled && Press(ui.dispatch.regions[1]) && game.region==1;
@@ -74,10 +130,11 @@ namespace JohnsWarriors.Presentation
                 ok &= Press(ui.tabs[4]);
                 yield return Snapshot("company");
                 ok &= Press(ui.company.people[1]) && selected==1;
-                ok &= Press(ui.tabs[0]);
+                ok &= Press(ui.tabs[0]) && Press(ui.manage);
+                yield return null;
                 ok &= Screen.width==size.x && Screen.height==size.y;
                 ok &= UiWidth>=1023 && UiHeight>=719;
-                Debug.Log($"JW UI {Screen.width}x{Screen.height} {UiWidth:F1} {UiHeight:F1}");
+                Debug.Log($"JW UI {Screen.width}x{Screen.height} ok={ok} {UiWidth:F1} {UiHeight:F1}");
             }
             clock.speed=1;
             ok &= scenery.sprite==camp && camp.texture==campArt;
@@ -116,7 +173,7 @@ namespace JohnsWarriors.Presentation
             Navigate(Vector2.zero,0,0,center+new Vector2(50,50),true);
             ok &= focus.x<0 && focus.y<0;
             Navigate(Vector2.zero,0,-100,center,false);
-            ok &= focus==Vector2.zero && magnification==1;
+            ok &= focus==DefaultFocus && magnification==1;
             magnification=2.5f;
             focus=crew[0].position;
             yield return Snapshot("zoom");
@@ -127,6 +184,7 @@ namespace JohnsWarriors.Presentation
             game.Advance(240,30);
             game.clock.speed=0;
             tab=4;
+            manageOpen=true;
             selected=0;
             game.team[0].infection=Blight.마염존속;
             game.team[1].infection=Blight.타락한존재;
@@ -141,9 +199,12 @@ namespace JohnsWarriors.Presentation
             game.clock.speed=0;
             tab=4;
             yield return Snapshot("expanded");
+            for(int i=0;i<game.team.Length;i++) ok &= actors[i].Rig.Matches(game.team[i]);
+            Debug.Log("JW outfit after hire and purification "+ok);
             for(int i=5;i<10;i++) ok &= crew[i].position!=crew[i-1].position;
             tab=0;
             game.interactive=true;
+            manageOpen=false;
             game.region=2;
             System.Array.Clear(game.party,0,10);
             game.party[5]=game.party[6]=game.party[9]=true;
@@ -161,6 +222,7 @@ namespace JohnsWarriors.Presentation
                 Screen.SetResolution(size.x,size.y,false);
                 for(int k=0;k<10;k++) yield return null;
                 yield return Snapshot("battle");
+                foreach(int id in game.Squad) ok &= actors[id].Rig.Matches(game.team[id]);
                 foreach(int id in new[]{5,6,9,10,11}){
                     var foot=view.WorldToViewportPoint(actors[id].Root.position);
                     ok &= foot.x>.05f && foot.x<.95f && foot.y>.22f && foot.y<.42f;
@@ -168,6 +230,10 @@ namespace JohnsWarriors.Presentation
                 ok &= scenery.sprite==pass && scenery.sprite.texture==passArt &&
                     actors[10].Rig.Visible && actors[11].Rig.Visible && actors[5].Rig.Visible;
             }
+            ok &= !ui.arena.health.isActiveAndEnabled && Press(ui.details);
+            yield return Snapshot("details");
+            ok &= ui.arena.health.isActiveAndEnabled && Press(ui.details);
+            yield return CheckWeapons(9);
             // Freeze playback and preview the same frame with each contract backdrop.
             game.region=1;
             yield return Snapshot("ruins");

@@ -48,6 +48,9 @@ namespace JohnsWarriors.Infrastructure
             foreach(var m in s.team){
                 if(m==null || (uint)m.job>4 || m.stats?.Length!=5 || m.profile<0 ||
                    (!m.Legacy && !Recruitment.Valid(m))) throw new InvalidDataException();
+                if(version<7) Recruitment.AssignColors(m);
+                if(m.hairRgb<=0 || m.hairRgb>0xffffff || m.irisRgb<=0 || m.irisRgb>0xffffff)
+                    throw new InvalidDataException("Invalid mercenary colors");
             }
             if(s.left?.Length!=n || s.region<0 || s.region>2 || s.enemy?.Length!=2 || s.party?.Length!=n || s.clock==null ||
                 s.clock.completed<0 || s.clock.speed<0 || s.clock.speed>3 ||

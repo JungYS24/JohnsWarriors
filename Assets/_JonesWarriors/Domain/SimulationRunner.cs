@@ -15,6 +15,8 @@ namespace JohnsWarriors.Domain
         public string DisplayName=>Legacy?SimulationRunner.Name(profile):name;
         public string Traits=>Legacy?SimulationRunner.Traits(profile):traitA+" · "+traitB;
         public int profile, joined=1;
+        // Store RGB values, independent of future palette order. Brows follow the hair.
+        public int hairRgb, irisRgb;
         public Job job;
         public int hp, maxHp, ren, maxRen, hunger, missed, fatigue=10, stress, xp;
         public int[] stats;
@@ -75,7 +77,7 @@ namespace JohnsWarriors.Domain
     [Serializable]
     public partial class SimulationRunner
     {
-        public const int CurrentVersion=6;
+        public const int CurrentVersion=7;
         public int version=CurrentVersion;
         public SimulationClock clock=new();
         public Pause pauses;
@@ -92,6 +94,7 @@ namespace JohnsWarriors.Domain
             if(seed==0){
                 for(int i=0;i<team.Length;i++){
                     team[i]=new MercenaryState(i,(Job)(i%3));
+                    Recruitment.AssignColors(team[i]);
                     for(int j=0;j<5;j++) team[i].stats[j]+=(i+j)%5-2;
                 }
                 return;

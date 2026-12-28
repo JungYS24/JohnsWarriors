@@ -37,6 +37,8 @@ namespace JohnsWarriors.Presentation
         public Text time, selected, notice, resources, summary, mapHelp, prompt;
         public Text[] rooms;
         public Button[] speeds, tabs;
+        public GameObject drawer, options;
+        public Button manage, menu, details, signs;
         public Button save, load, slot, home, locate, treatment, accept, decline, resume;
         public ScrollRect[] pages;
         public BaseView camp = new();

@@ -1,4 +1,5 @@
 using Spine.Unity;
+using JohnsWarriors.Domain;
 using UnityEngine;
 
 namespace JohnsWarriors.Presentation
@@ -10,6 +11,7 @@ namespace JohnsWarriors.Presentation
         readonly Spine.Skeleton skeleton;
         readonly MeshRenderer mesh;
         readonly bool slime;
+        public readonly ClassWeapon Weapon;
         readonly float scale;
         public Color Tint { get; private set; }=Color.white;
         public string Clip => animation.AnimationState.GetTrack(0)?.Animation.Name;
@@ -30,13 +32,33 @@ namespace JohnsWarriors.Presentation
             child.transform.SetParent(anchor,false);
             child.transform.localPosition=Vector3.up*(-skeleton.Data.Y*asset.scale*scale);
             FaceLeft(enemy);
-            if(!enemy) Dress("인간");
+            if(!enemy) Weapon=new ClassWeapon(skeleton,animation);
+
             Loop("Idle");
         }
 
-        public void Dress(string race)
+        static Color Rgb(int rgb) => new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
+        static Color Brow(Color hair) => Color.Lerp(hair,Color.black,.38f);
+
+        public bool Matches(MercenaryState member)
         {
-            if(slime) return;
+            Color hair=Rgb(member.hairRgb);
+            return skeleton.FindSlot("Hair_F_1").GetColor()==hair &&
+                skeleton.FindSlot("Hear_B_1").GetColor()==hair &&
+                skeleton.FindSlot("Eyebrow_1").GetColor()==Brow(hair) &&
+                skeleton.FindSlot("Eyes_1_Iris").GetColor()==Rgb(member.irisRgb);
+        }
+
+        public void Dress(MercenaryState member)
+        {
+            if(slime || member.name==Recruitment.Protagonist) return;
+            Weapon.Equip(member.job);
+            string race=member.race;
+            Color hair=Rgb(member.hairRgb);
+            skeleton.FindSlot("Hair_F_1").SetColor(hair);
+            skeleton.FindSlot("Hear_B_1").SetColor(hair);
+            skeleton.FindSlot("Eyebrow_1").SetColor(Brow(hair));
+            skeleton.FindSlot("Eyes_1_Iris").SetColor(Rgb(member.irisRgb));
             const string human="HumanHead_1";
             string key=race switch { "마족"=>"DemonHead_1","엘프"=>"ElfHead_1","수인"=>"FurryHead_1",_=>human };
             foreach(string name in new[]{"DemonHead_1","ElfHead_1","FurryHead_1"})
@@ -73,15 +95,16 @@ namespace JohnsWarriors.Presentation
 
         public void Loop(string clip)
         {
+            Weapon?.Rest();
             if(Clip==clip) return;
             var entry=animation.AnimationState.SetAnimation(0,clip,true);
             entry.MixDuration=.06f;
         }
 
-        public void Attack(int sequence,float progress)
+        public void Attack(int sequence,float progress,bool support)
         {
             // Keep the artist's spelling and align each attack with the simulation beat.
-            string name=slime?"Attack_1":sequence%2==0?"Atteck_1":"Atteck_2";
+            string name=slime?"Attack_1":Weapon.Play(sequence,progress,support,out progress);
             var state=animation.AnimationState;
             var entry=Clip==name?state.GetTrack(0):state.SetAnimation(0,name,false);
             entry.MixDuration=0;

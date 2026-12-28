@@ -91,7 +91,7 @@ namespace JohnsWarriors.Presentation
             if(bound[i]==m) return;
             bound[i]=m;
             if(actors[i].IsSpine){
-                actors[i].Rig?.Dress(m.race);
+                actors[i].Rig?.Dress(m);
                 actors[i].Rig?.Loop("Idle");
                 return;
             }

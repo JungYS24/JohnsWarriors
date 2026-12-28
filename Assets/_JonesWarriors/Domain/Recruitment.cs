@@ -75,6 +75,38 @@ namespace JohnsWarriors.Domain
             return pool[Pick(rng,weights)];
         }
 
+        // Order follows Races. Weights per row total 100.
+        // Charcoal, chestnut, gold, silver, auburn, ivory, mint, pink, purple, blue, copper, grey, cream.
+        static readonly int[] Hair={0x413949,0x895744,0xE6B861,0xB7BFDB,0x9B3845,0xF7F4EF,
+            0x9CCFB0,0xE9ABBF,0x775294,0x556DB1,0xD57C40,0x858295,0xEFCEA0};
+        static readonly int[][] HairWeights={
+            new[]{32,34,22, 6, 6, 0,0,0, 0,0, 0, 0,0},
+            new[]{ 0, 0,30,25, 0,27,9,9, 0,0, 0, 0,0},
+            new[]{31, 0, 0, 0,26, 9,0,0,25,9, 0, 0,0},
+            new[]{ 0,32, 0, 0, 0, 9,0,0, 0,0,28,22,9}
+        };
+        // Brown, blue, green, amber, violet, red.
+        static readonly int[] Iris={0x975735,0x4381CA,0x369D75,0xD59223,0x945ACB,0xC63451};
+        static readonly int[][] IrisWeights={
+            new[]{45,25,15,12, 3, 0}, new[]{ 5,30,40,10,15, 0},
+            new[]{ 4, 8, 3,20,25,40}, new[]{28,12,18,36, 4, 2}
+        };
+
+        public static void AssignColors(MercenaryState m)
+        {
+            if(m.name==Protagonist) return;
+            // Stable for regenerated offers and old saves. Do not advance gameplay RNG.
+            int seed=m.profile+17;
+            unchecked {
+                foreach(char c in m.DisplayName) seed=seed*31+c;
+                foreach(int value in m.stats) seed=seed*31+value;
+            }
+            var rng=new Random(seed);
+            int row=Math.Max(0,Array.IndexOf(Races,m.race));
+            m.hairRgb=Hair[Pick(rng,HairWeights[row])];
+            m.irisRgb=Iris[Pick(rng,IrisWeights[row])];
+        }
+
         public static MercenaryState Roll(Random rng,int index,HashSet<string> taken)
         {
             int race=rng.Next(Races.Length),place=Pick(rng,Origins[race]);
@@ -92,6 +124,7 @@ namespace JohnsWarriors.Domain
             m.traitA=Trait(rng,race,place,risk>=98,null);
             m.traitB=Trait(rng,race,place,risk>=75,m.traitA);
             for(int i=0;i<m.stats.Length;i++) m.stats[i]+=rng.Next(-2,3);
+            AssignColors(m);
             return m;
         }
     }

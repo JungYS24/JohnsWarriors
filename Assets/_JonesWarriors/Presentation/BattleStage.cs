@@ -49,20 +49,20 @@ namespace JohnsWarriors.Presentation
                 var action=actions[beatIndex];
                 float t=phase/Beat;
                 if(id==action.actor){
-                    frame=t<.36f?3:t<.82f?4:0;
-                    pos.x+=facing*.6f*Mathf.Sin(t*Mathf.PI);
+                    frame=t<Contact?3:t<.82f?4:0;
+                    pos=Approach(id,pos,t,facing);
                 }
-                if(id==action.target && t>=.36f){
+                if(id==action.target && t>=Contact){
                     shownHp[id]=action.hp;
                     if(action.damage>0 && t<.92f){
                         frame=5;
-                        pos.x-=facing*.24f*Mathf.Sin((t-.36f)*5.6f);
+                        pos.x-=facing*.24f*Mathf.Sin((t-Contact)*5.6f);
                     } else if(action.damage<=0) actor.SetTint(new Color(.62f,1,.83f));
                 }
             }
             if(actor.Rig!=null){
                 if(Playing && id==actions[beatIndex].actor)
-                    actor.Rig.Attack(game.rounds+id,phase/Beat);
+                    actor.Rig.Attack(game.rounds+id,phase/Beat,actions[beatIndex].damage<=0);
                 else actor.Rig.Loop("Idle");
                 if(frame==5) actor.SetTint(new Color(1,.62f,.62f));
             } else actor.SetFrame(frames[index,frame]);
@@ -85,6 +85,7 @@ namespace JohnsWarriors.Presentation
                         actors[i].Scale(1);
                     }
                     foreach(var b in beasts) b.gameObject.SetActive(false);
+                    if(cue) cue.enabled=false;
                     staging=false;
                 }
                 return false;
@@ -118,14 +119,17 @@ namespace JohnsWarriors.Presentation
                 int i=ids[k];
                 actors[i].FaceLeft(false);
                 actors[i].Scale(1.34f*width);
-                Animate(i,i,new Vector3((-1.42f-k*2.08f)*width,front+(k%2)*rowGap,0),1);
+                formation[i]=new Vector3((-1.42f-k*2.08f)*width,front+(k%2)*rowGap,0);
             }
             for(int i=0;i<2;i++){
                 bool impact=Playing && actions[beatIndex].target==10+i;
                 beasts[i].gameObject.SetActive(shownHp[10+i]>0 || impact);
                 actors[i+10].Scale(1.32f*width);
-                Animate(i+10,i+10,new Vector3((2.13f+2.98f*i)*width,front+i*rowGap,0),-1);
+                formation[i+10]=new Vector3((2.13f+2.98f*i)*width,front+i*rowGap,0);
             }
+            foreach(int id in ids) Animate(id,id,formation[id],1);
+            for(int id=10;id<12;id++) Animate(id,id,formation[id],-1);
+            ShowCue();
             return true;
         }
 

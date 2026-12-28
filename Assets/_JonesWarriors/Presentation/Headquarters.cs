@@ -11,7 +11,8 @@ namespace JohnsWarriors.Presentation
         static int Floor(Activity room) => room switch {
             Activity.Rest or Activity.Talk=>2, Activity.Train or Activity.Treat=>1, _=>0
         };
-        static float Center(Activity room) => (room is Activity.Rest or Activity.Eat or Activity.Train ? -456f:456f)*MapSpan/1672;
+        float RoomSpan=>Mathf.Clamp(MapWidth/(2*Fit)-4.25f,4.8f,8.45f);
+        float Center(Activity room) => (room is Activity.Rest or Activity.Eat or Activity.Train ? -1:1)*(3.14f+RoomSpan*.5f);
         // Walk on the visible planks, above the beams. All three stairs share x=836.
         static float Deck(int floor) => MapTall*(.5f-(floor==0?886:floor==1?607:372)/941f);
         static Vector3 Landing(int floor) => new(0,Deck(floor),0);
@@ -20,6 +21,8 @@ namespace JohnsWarriors.Presentation
         {
             public int floor, flight=-1;
             public bool present;
+            public float roomSpan;
+            public Vector3 seat;
             public Vector3 Next(Vector3 pos,int destination,Vector3 seat)
             {
                 // Finish the current flight before reacting to a new assignment.
@@ -54,7 +57,7 @@ namespace JohnsWarriors.Presentation
                 count++;
             }
             int floor=Floor(m.activity);
-            float spacing=Mathf.Min(1.79f,8.45f/Mathf.Max(1,count-1));
+            float spacing=Mathf.Min(1.79f,RoomSpan/Mathf.Max(1,count-1));
             var seat=new Vector3(Center(m.activity)+(rank-(count-1)*.5f)*spacing,Deck(floor),0);
             var unit=crew[i];
             if(displayed!=game || !route.present){
@@ -65,6 +68,11 @@ namespace JohnsWarriors.Presentation
                 actors[i].SetFrame(frames[i,0]);
                 actors[i].FaceLeft(unit.position.x>seat.x || (m.partner>=0?i>m.partner:rank>=count*.5f));
             }
+            // Resize settled groups even when paused. Never jump a moving resident to a new floor.
+            else if(route.roomSpan!=RoomSpan && route.flight<0 && route.floor==floor && unit.position==route.seat)
+                unit.position=seat;
+            route.seat=seat;
+            route.roomSpan=RoomSpan;
             actors[i].Scale(Mathf.Min(1.09f,spacing*.68f)*(selected==i?1.06f:1));
             if(game.pauses!=Pause.None || clock.speed==0) return;
             var start=unit.position;
@@ -77,14 +85,27 @@ namespace JohnsWarriors.Presentation
 
         Vector2 focus,lastPointer;
         float magnification=1;
+        float previousAspect;
+        Vector2 DefaultFocus=>new(0,Mathf.Min(0,MapHeight/(2*Fit)-MapTall*.5f));
         bool dragging;
-        float MapWidth=>UiWidth-310;
-        float MapHeight=>UiHeight-212;
-        float Fit=>Mathf.Min(MapWidth/MapSpan,MapHeight/MapTall);
-        Vector2 MapCenter=>new(MapWidth*.5f,MapHeight*.5f+36);
+        float MapWidth=>UiWidth;
+        float MapHeight=>UiHeight;
+        float Fit=>Mathf.Max(MapWidth/MapSpan,MapHeight/MapTall);
+        Vector2 MapCenter=>new(MapWidth*.5f,MapHeight*.5f);
+
+        void ResetView()
+        {
+            magnification=1;
+            focus=DefaultFocus;
+            dragging=false;
+        }
 
         void Navigate(Vector2 direction,float seconds,float wheel,Vector2 mouse,bool drag)
         {
+            if(!Mathf.Approximately(previousAspect,view.aspect)){
+                previousAspect=view.aspect;
+                if(magnification==1) ResetView();
+            }
             var pointer=mouse/UiScale;
             float before=Fit*magnification;
             magnification=Mathf.Clamp(magnification*Mathf.Pow(1.2f,wheel),1,4);
@@ -94,12 +115,12 @@ namespace JohnsWarriors.Presentation
             if(drag && dragging) focus+=(lastPointer-pointer)/scale;
             dragging=drag;
             lastPointer=pointer;
+            if(wheel<0 && magnification==1) focus=DefaultFocus;
             float x=Mathf.Max(0,MapSpan/2-MapWidth/(2*scale));
             float y=Mathf.Max(0,MapTall/2-MapHeight/(2*scale));
             focus=new Vector2(Mathf.Clamp(focus.x,-x,x),Mathf.Clamp(focus.y,-y,y));
             view.orthographicSize=UiHeight/(2*scale);
-            Vector2 pos=focus+(new Vector2(UiWidth,UiHeight)*.5f-MapCenter)/scale;
-            view.transform.position=new Vector3(pos.x,pos.y,-10);
+            view.transform.position=new Vector3(focus.x,focus.y,-10);
         }
 
         void MapInput()
@@ -108,7 +129,7 @@ namespace JohnsWarriors.Presentation
             bool enabledInput=game.pending.Count==0;
             bool over=OverPanel(mouse);
             var move=new Vector2(Input.GetAxisRaw("Horizontal"),Input.GetAxisRaw("Vertical"));
-            if(enabledInput && Input.GetKeyDown(KeyCode.Home)) magnification=1;
+            if(enabledInput && Input.GetKeyDown(KeyCode.Home)) ResetView();
             Navigate(enabledInput?move:Vector2.zero,Time.unscaledDeltaTime,
                 enabledInput && !over?Input.mouseScrollDelta.y:0,mouse,
                 enabledInput && !over && (Input.GetMouseButton(1)||Input.GetMouseButton(2)));
@@ -123,12 +144,12 @@ namespace JohnsWarriors.Presentation
                 var p=view.WorldToScreenPoint(new Vector3(Center(room),Deck(Floor(room))+(Floor(room)==0?3.48f:2.85f),0))/UiScale;
                 float y=UiHeight-p.y;
                 var label=ui.rooms[i].rectTransform.parent as RectTransform;
-                bool show=p.x>=57 && p.x<=MapWidth-57 && y>=108 && y<=UiHeight-48 &&
+                bool show=showSigns && p.x>=57 && p.x<=MapWidth-57 && y>=60 && y<=UiHeight-14 &&
                     !(p.x<530 && HasSelection && y<185);
                 Visible(label,show);
                 if(show) label.anchoredPosition=new Vector2(p.x-label.rect.width*.5f,-y+label.rect.height*.5f);
             }
-            Write(ui.mapHelp,$"이동  WASD · 우클릭 드래그      확대  휠     {magnification*100:0}%");
+            Write(ui.mapHelp,$"WASD · 우클릭 이동    휠 확대     {magnification*100:0}%");
             Visible(ui.locate,HasSelection && !game.Away(selected));
             if(HasSelection && !game.Away(selected)){
                 var target=crew[selected].position;
