@@ -11,23 +11,19 @@ namespace JohnsWarriors.Presentation
         static int Floor(Activity room) => room switch {
             Activity.Rest or Activity.Talk=>2, Activity.Train or Activity.Treat=>1, _=>0
         };
-        static float Center(Activity room) => room is Activity.Rest or Activity.Eat or Activity.Train ? -7f:7f;
-        static float Deck(int floor) => MapTall*(.5f-(floor==0?900:floor==1?582:342)/941f);
-        static Vector3 Landing(int floor) => new(floor==0?-.25f:1.25f,Deck(floor),0);
-        static Vector3 Turn(int lower) => new(lower==0?1.6f:-.65f,MapTall*(.5f-(lower==0?731:453)/941f),0);
+        static float Center(Activity room) => (room is Activity.Rest or Activity.Eat or Activity.Train ? -456f:456f)*MapSpan/1672;
+        // Walk on the visible planks, above the beams. All three stairs share x=836.
+        static float Deck(int floor) => MapTall*(.5f-(floor==0?886:floor==1?607:372)/941f);
+        static Vector3 Landing(int floor) => new(0,Deck(floor),0);
 
         class Traveler
         {
             public int floor, flight=-1;
             public bool present;
-            bool turned;
             public Vector3 Next(Vector3 pos,int destination,Vector3 seat)
             {
                 // Finish the current flight before reacting to a new assignment.
                 if(flight>=0){
-                    var turn=Turn(Mathf.Min(floor,flight));
-                    if(!turned && pos!=turn) return turn;
-                    turned=true;
                     if(pos!=Landing(flight)) return Landing(flight);
                     floor=flight;
                     flight=-1;
@@ -35,8 +31,7 @@ namespace JohnsWarriors.Presentation
                 if(floor==destination) return seat;
                 if(pos!=Landing(floor)) return Landing(floor);
                 flight=floor+(destination>floor?1:-1);
-                turned=false;
-                return Turn(Mathf.Min(floor,flight));
+                return Landing(flight);
             }
         }
         readonly Traveler[] routes=new Traveler[10];
@@ -59,7 +54,7 @@ namespace JohnsWarriors.Presentation
                 count++;
             }
             int floor=Floor(m.activity);
-            float spacing=Mathf.Min(1.62f,8.15f/Mathf.Max(1,count-1));
+            float spacing=Mathf.Min(1.79f,8.45f/Mathf.Max(1,count-1));
             var seat=new Vector3(Center(m.activity)+(rank-(count-1)*.5f)*spacing,Deck(floor),0);
             var unit=crew[i];
             if(displayed!=game || !route.present){
@@ -67,15 +62,15 @@ namespace JohnsWarriors.Presentation
                 route.flight=-1;
                 route.present=true;
                 unit.position=displayed==game?new Vector3(11.4f-.87f*i,Deck(0),0):seat;
-                actors[i].sprite=frames[i,0];
-                actors[i].flipX=unit.position.x>seat.x || (m.partner>=0?i>m.partner:rank>=count*.5f);
+                actors[i].SetFrame(frames[i,0]);
+                actors[i].FaceLeft(unit.position.x>seat.x || (m.partner>=0?i>m.partner:rank>=count*.5f));
             }
-            unit.localScale=Vector3.one*Mathf.Min(.94f,spacing*.66f)*(selected==i?1.06f:1);
+            actors[i].Scale(Mathf.Min(1.09f,spacing*.68f)*(selected==i?1.06f:1));
             if(game.pauses!=Pause.None || clock.speed==0) return;
             var start=unit.position;
             var next=route.Next(start,floor,seat);
-            if(next!=start) actors[i].flipX=next.x<start.x;
-            else if(m.partner>=0) actors[i].flipX=i>m.partner;
+            if(next.x!=start.x) actors[i].FaceLeft(next.x<start.x);
+            else if(next==start && m.partner>=0) actors[i].FaceLeft(i>m.partner);
             unit.position=Vector3.MoveTowards(start,next,Time.deltaTime*clock.speed*3.6f);
             Walk(i,Vector3.Distance(start,unit.position));
         }
@@ -125,7 +120,7 @@ namespace JohnsWarriors.Presentation
         {
             for(int i=0;i<Rooms.Length;i++){
                 var room=(Activity)i;
-                var p=view.WorldToScreenPoint(new Vector3(Center(room),Deck(Floor(room))+(Floor(room)==0?3.75f:2.95f),0))/UiScale;
+                var p=view.WorldToScreenPoint(new Vector3(Center(room),Deck(Floor(room))+(Floor(room)==0?3.48f:2.85f),0))/UiScale;
                 float y=UiHeight-p.y;
                 var label=ui.rooms[i].rectTransform.parent as RectTransform;
                 bool show=p.x>=57 && p.x<=MapWidth-57 && y>=108 && y<=UiHeight-48 &&

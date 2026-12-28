@@ -15,6 +15,11 @@ namespace JohnsWarriors.Presentation
         {
             if(System.Array.Exists(System.Environment.GetCommandLineArgs(),a=>a=="-jwCampaign" || a=="-jwLayout"))
                 game=new SimulationRunner(20261222);
+            if(crew==null || crew.Length!=10 || System.Array.Exists(crew,t=>!t)){
+                Debug.LogError("Outpost requires 10 assigned crew anchors.",this);
+                enabled=false;
+                return;
+            }
             SetupSprites();
             ConnectUI();
             game.interactive=true;
@@ -53,7 +58,7 @@ namespace JohnsWarriors.Presentation
                 if(!crew[i].gameObject.activeSelf) continue;
                 var local=crew[i].InverseTransformPoint(point);
                 if(Mathf.Abs(local.x)>.78f || local.y<0 || local.y>1.85f) continue;
-                if(selected<0 || actors[i].sortingOrder>actors[selected].sortingOrder) selected=i;
+                if(selected<0 || actors[i].Order>actors[selected].Order) selected=i;
             }
         }
 
@@ -138,9 +143,11 @@ namespace JohnsWarriors.Presentation
                 for(int frame=0;(game.InCombat || Playing) && frame<1200;frame++){
                     yield return null;
                     for(int i=0;i<12;i++){
-                        windup |= actors[i].sprite==frames[i,3];
-                        strike |= actors[i].sprite==frames[i,4];
-                        hurt |= actors[i].sprite==frames[i,5];
+                        var rig=actors[i].Rig;
+                        if(rig==null) continue;
+                        windup |= i<10 && (rig.Clip=="Atteck_1" || rig.Clip=="Atteck_2");
+                        strike |= i>=10 && rig.Clip=="Attack_1";
+                        hurt |= rig.Tint.g<.7f;
                     }
                 }
                 Debug.Log($"JW playback {windup} {strike} {hurt} ready={valid} rounds={game.rounds} playing={Playing} combat={game.InCombat}");
@@ -160,7 +167,7 @@ namespace JohnsWarriors.Presentation
             clock.elapsed=slotSeconds/8;
             yield return null;
             yield return null;
-            bool clear=actors[0].sortingOrder>actors[5].sortingOrder;
+            bool clear=actors[0].Order>actors[5].Order;
             clock.elapsed=3*slotSeconds/8;
             yield return null;
             yield return null;
@@ -184,9 +191,9 @@ namespace JohnsWarriors.Presentation
             Debug.Log($"JW controls {controls}");
             view.targetTexture=null;
             RenderTexture.ReleaseTemporary(target);
-            bool ok=FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Length==0 && controls && clear && actors[0].sortingOrder<actors[5].sortingOrder && crew.Length==10 && System.Array.TrueForAll(crew,
+            bool ok=System.Array.TrueForAll(actors,a=>a.IsSpine || a.Frame) && controls && clear && actors[0].Order<actors[5].Order && crew.Length==10 && System.Array.TrueForAll(crew,
                 unit=>System.Array.Exists(unit.GetComponentsInChildren<Renderer>(),r=>r.enabled && r.isVisible));
-            Debug.Log($"JW SMOKE {ok} clear={clear} reversed={actors[0].sortingOrder<actors[5].sortingOrder}");
+            Debug.Log($"JW SMOKE {ok} clear={clear} reversed={actors[0].Order<actors[5].Order}");
             UnityEngine.Application.Quit(ok?0:1);
         }
 

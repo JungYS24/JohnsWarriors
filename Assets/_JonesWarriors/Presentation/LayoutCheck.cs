@@ -39,6 +39,7 @@ namespace JohnsWarriors.Presentation
             bool ok=EventSystem.current && ui.canvas && ui.raycaster && ui.time.font.HasCharacter('전');
             ok &= ui.time.preferredWidth>0 && ui.time.mainTexture!=Texture2D.whiteTexture &&
                 ui.time.canvasRenderer.materialCount>0;
+            ok &= System.Array.TrueForAll(actors,a=>a.Rig!=null && a.Rig.Clip=="Idle");
             ok &= Press(ui.speeds[0]);
             yield return Snapshot("pause");
             ok &= ui.pause.activeSelf && Press(ui.resume);
@@ -87,10 +88,11 @@ namespace JohnsWarriors.Presentation
             Time.captureFramerate=60;
             for(int n=0;n<650;n++){
                 yield return null;
-                stepA|=actors[0].sprite==frames[0,1];
-                stepB|=actors[0].sprite==frames[0,2];
+                stepA|=actors[0].Rig?.Clip=="Walk";
+                stepB|=actors[0].Rig?.Clip=="Walk" && actors[0].Rig.Time>.15f;
                 var pos=crew[0].position;
-                hall |= Mathf.Abs(pos.x)<4 && pos.y==Deck(1);
+                hall |= Mathf.Abs(pos.x)<.01f && pos.y==Deck(1);
+                if(routes[0].flight>=0) ok &= Mathf.Abs(pos.x)<.01f;
                 if(!stairs && routes[0].flight==2 && pos.y>.3f){
                     stairs=true;
                     yield return Snapshot("walk");
@@ -129,11 +131,11 @@ namespace JohnsWarriors.Presentation
             game.team[0].infection=Blight.마염존속;
             game.team[1].infection=Blight.타락한존재;
             yield return Snapshot("infection");
-            ok &= flames[0] && flames[0].enabled && actors[1].color.r<.5f;
+            ok &= flames[0] && flames[0].enabled && actors[1].Tint.r<.5f;
             ok &= game.Purify(0) && game.Purify(1);
             selected=-1;
             yield return Snapshot("candidates");
-            ok &= !flames[0].enabled && actors[1].color==Color.white;
+            ok &= !flames[0].enabled && actors[1].Tint==Color.white;
             ok &= Press(ui.company.candidates[0]) && game.Staff==6;
             for(int h=1;h<5;h++) ok &= game.Hire(h%3);
             game.clock.speed=0;
@@ -159,7 +161,12 @@ namespace JohnsWarriors.Presentation
                 Screen.SetResolution(size.x,size.y,false);
                 for(int k=0;k<10;k++) yield return null;
                 yield return Snapshot("battle");
-                ok &= scenery.sprite==pass && scenery.sprite.texture==passArt;
+                foreach(int id in new[]{5,6,9,10,11}){
+                    var foot=view.WorldToViewportPoint(actors[id].Root.position);
+                    ok &= foot.x>.05f && foot.x<.95f && foot.y>.22f && foot.y<.42f;
+                }
+                ok &= scenery.sprite==pass && scenery.sprite.texture==passArt &&
+                    actors[10].Rig.Visible && actors[11].Rig.Visible && actors[5].Rig.Visible;
             }
             // Freeze playback and preview the same frame with each contract backdrop.
             game.region=1;

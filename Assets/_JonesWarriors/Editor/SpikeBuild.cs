@@ -47,15 +47,20 @@ public static class SpikeBuild
         camp.view.clearFlags=CameraClearFlags.SolidColor;
         camp.view.backgroundColor=new Color(.09f,.055f,.08f);
         camp.scenery=new GameObject("Painted backdrop").AddComponent<SpriteRenderer>();
-        var unit=new GameObject("Scout",typeof(SpriteRenderer));
-        var prefab=PrefabUtility.SaveAsPrefabAsset(unit,Root+"Prefabs/Scout.prefab");
-        Object.DestroyImmediate(unit);
+        const string scoutPath=Root+"Prefabs/Scout.prefab";
+        var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(scoutPath);
+        if(!prefab){
+            var unit=new GameObject("Scout",typeof(SpriteRenderer));
+            prefab=PrefabUtility.SaveAsPrefabAsset(unit,scoutPath);
+            Object.DestroyImmediate(unit);
+        }
         camp.crew=new Transform[10];
         for(int i=0;i<10;i++){
             camp.crew[i]=((GameObject)PrefabUtility.InstantiatePrefab(prefab)).transform;
             camp.crew[i].position=new(-1.6f+(i%5-2)*2.05f,-2.25f+(i%2)*1.55f,0);
             camp.crew[i].gameObject.SetActive(i<5);
         }
+        ArtistSetup.Assign(camp);
         UISceneBuilder.Ensure(camp);
         EditorSceneManager.SaveScene(scene,Scene);
         EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(Scene,true)};

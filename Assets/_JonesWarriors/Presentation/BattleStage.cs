@@ -6,6 +6,8 @@ namespace JohnsWarriors.Presentation
 {
     public partial class Outpost
     {
+        [SerializeField, Tooltip("Optional scene actors. Empty slots use the built-in sprite enemies.")]
+        Transform[] enemyRoots=new Transform[2];
         readonly Transform[] beasts=new Transform[2];
         readonly Vector3[] basePositions=new Vector3[10];
         Vector3 baseCamera;
@@ -42,7 +44,7 @@ namespace JohnsWarriors.Presentation
         {
             var actor=actors[index];
             int frame=0;
-            actor.color=Color.white;
+            actor.SetTint(Color.white);
             if(Playing){
                 var action=actions[beatIndex];
                 float t=phase/Beat;
@@ -55,12 +57,17 @@ namespace JohnsWarriors.Presentation
                     if(action.damage>0 && t<.92f){
                         frame=5;
                         pos.x-=facing*.24f*Mathf.Sin((t-.36f)*5.6f);
-                    } else if(action.damage<=0) actor.color=new Color(.62f,1,.83f);
+                    } else if(action.damage<=0) actor.SetTint(new Color(.62f,1,.83f));
                 }
             }
-            actor.sprite=frames[index,frame];
-            actor.transform.position=pos;
-            actor.transform.rotation=Quaternion.Euler(0,0,shownHp[id]<=0 && frame!=5 ? 75*facing : 0);
+            if(actor.Rig!=null){
+                if(Playing && id==actions[beatIndex].actor)
+                    actor.Rig.Attack(game.rounds+id,phase/Beat);
+                else actor.Rig.Loop("Idle");
+                if(frame==5) actor.SetTint(new Color(1,.62f,.62f));
+            } else actor.SetFrame(frames[index,frame]);
+            actor.Root.position=pos;
+            actor.Rotate(shownHp[id]<=0 && frame!=5 ? 75*facing : 0);
         }
 
         bool ShowBattle()
@@ -71,10 +78,11 @@ namespace JohnsWarriors.Presentation
                     view.orthographicSize=baseZoom;
                     for(int i=0;i<game.team.Length;i++){
                         crew[i].position=basePositions[i];
-                        crew[i].rotation=Quaternion.identity;
-                        actors[i].color=Color.white;
-                        actors[i].sprite=frames[i,0];
-                        crew[i].localScale=Vector3.one;
+                        actors[i].Rig?.Loop("Idle");
+                        actors[i].Rotate(0);
+                        actors[i].SetTint(Color.white);
+                        actors[i].SetFrame(frames[i,0]);
+                        actors[i].Scale(1);
                     }
                     foreach(var b in beasts) b.gameObject.SetActive(false);
                     staging=false;
@@ -102,18 +110,21 @@ namespace JohnsWarriors.Presentation
             }
             var ids=game.Squad;
             for(int i=0;i<game.team.Length;i++) crew[i].gameObject.SetActive(game.party[i]);
-            float width=Mathf.Min(1,view.aspect/1.6f);
+            float width=Mathf.Min(1,view.aspect/1.68f);
+            // Keep feet on the open ground, above the foreground and combat panels.
+            float front=BattleArt==ruins ? -1.78f : -1.97f;
+            const float rowGap=.46f;
             for(int k=0;k<ids.Length;k++){
                 int i=ids[k];
-                actors[i].flipX=false;
-                crew[i].localScale=Vector3.one*1.28f*width;
-                Animate(i,i,new Vector3((-1.55f-k*2.05f)*width,-2.18f+(k%2)*.42f,0),1);
+                actors[i].FaceLeft(false);
+                actors[i].Scale(1.34f*width);
+                Animate(i,i,new Vector3((-1.42f-k*2.08f)*width,front+(k%2)*rowGap,0),1);
             }
             for(int i=0;i<2;i++){
                 bool impact=Playing && actions[beatIndex].target==10+i;
                 beasts[i].gameObject.SetActive(shownHp[10+i]>0 || impact);
-                beasts[i].localScale=Vector3.one*1.56f*width;
-                Animate(i+10,i+10,new Vector3((2.05f+2.7f*i)*width,-2.15f+i*.42f,0),-1);
+                actors[i+10].Scale(1.32f*width);
+                Animate(i+10,i+10,new Vector3((2.13f+2.98f*i)*width,front+i*rowGap,0),-1);
             }
             return true;
         }

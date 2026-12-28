@@ -3,8 +3,49 @@ using UnityEngine;
 
 namespace JohnsWarriors.Presentation
 {
+    // Authored scene rigs keep their own controls. Only the demo anchors receive imported art.
+    sealed class ActorVisual
+    {
+        public readonly Transform Root;
+        public readonly bool IsSpine;
+        readonly SpriteRenderer sprite;
+        public readonly SpineActor Rig;
+        public int Order { get; private set; }
+        public Sprite Frame => sprite ? sprite.sprite : null;
+        public Color Tint => Rig!=null ? Rig.Tint : sprite ? sprite.color : Color.white;
+
+        public ActorVisual(Transform root,Spine.Unity.SkeletonDataAsset data,bool enemy)
+        {
+            Root=root;
+            // Include inactive recruits and rigs nested under an actor anchor.
+            IsSpine=root.GetComponentInChildren<Spine.Unity.ISkeletonRenderer>(true)!=null ||
+                root.GetComponentInChildren<Spine.Unity.SkeletonAnimationBase>(true);
+            if(IsSpine) return;
+            if(data){
+                Rig=new SpineActor(root,data,enemy);
+                if(root.TryGetComponent<SpriteRenderer>(out var placeholder)) placeholder.enabled=false;
+                IsSpine=true;
+                return;
+            }
+            sprite=root.GetComponentInChildren<SpriteRenderer>(true);
+            if(!sprite) Debug.LogWarning($"{root.name}: no sprite or Spine visual assigned",root);
+        }
+
+        public void SetFrame(Sprite frame) { if(sprite) sprite.sprite=frame; }
+        public void FaceLeft(bool left) { if(sprite) sprite.flipX=left; else Rig?.FaceLeft(left); }
+        public void SetTint(Color color) { if(sprite) sprite.color=color; else Rig?.Colorize(color); }
+        public void SetOrder(int value)
+        {
+            Order=value;
+            if(sprite) sprite.sortingOrder=value; else Rig?.Sort(value);
+        }
+        public void Scale(float value) { if(sprite || Rig!=null) Root.localScale=Vector3.one*value; }
+        public void Rotate(float degrees) { if(sprite || Rig!=null) Root.rotation=Quaternion.Euler(0,0,degrees); }
+    }
+
     public partial class Outpost
     {
+        [SerializeField] Spine.Unity.SkeletonDataAsset mercenaryData,slimeData;
         public Texture2D sheet, campArt, passArt, ruinsArt;
         public SpriteRenderer scenery;
         public Texture2D[] poses;
@@ -14,15 +55,19 @@ namespace JohnsWarriors.Presentation
         void Walk(int i,float distance)
         {
             if(game.pauses!=Pause.None) return;
+            if(actors[i].IsSpine){
+                actors[i].Rig?.Loop(distance>.0001f?"Walk":"Idle");
+                return;
+            }
             if(distance<=.0001f){
-                actors[i].sprite=frames[i,0];
+                actors[i].SetFrame(frames[i,0]);
                 return;
             }
             stride[i]=(stride[i]+distance)%1.6f;
             int step=(int)(stride[i]/.4f);
-            actors[i].sprite=frames[i,step==0?1:step==2?2:0];
+            actors[i].SetFrame(frames[i,step==0?1:step==2?2:0]);
         }
-        readonly SpriteRenderer[] actors=new SpriteRenderer[12];
+        readonly ActorVisual[] actors=new ActorVisual[12];
         readonly SpriteRenderer[] shadows=new SpriteRenderer[12];
         Sprite camp, pass, ruins;
         Sprite BattleArt => game.region==1 ? ruins : pass;
@@ -45,6 +90,11 @@ namespace JohnsWarriors.Presentation
             var m=game.team[i];
             if(bound[i]==m) return;
             bound[i]=m;
+            if(actors[i].IsSpine){
+                actors[i].Rig?.Dress(m.race);
+                actors[i].Rig?.Loop("Idle");
+                return;
+            }
             int cell=m.job switch {
                 Job.Tank=>m.Legacy && i%5==3?3:0,
                 Job.Archer=>1,
@@ -52,7 +102,7 @@ namespace JohnsWarriors.Presentation
                 _=>2
             };
             for(int f=0;f<6;f++) frames[i,f]=cells[cell,f];
-            actors[i].sprite=frames[i,0];
+            actors[i].SetFrame(frames[i,0]);
         }
 
         void SetupSprites()
@@ -75,20 +125,32 @@ namespace JohnsWarriors.Presentation
             mask.Apply();
             var ellipse=Sprite.Create(mask,new Rect(0,0,64,64),Vector2.one*.5f,64);
             for(int i=0;i<12;i++){
-                var root=i<10?crew[i]:new GameObject("Enemy "+(i-9)).transform;
-                if(i>=10) beasts[i-10]=root;
-                var actor=root.GetComponent<SpriteRenderer>() ?? root.gameObject.AddComponent<SpriteRenderer>();
-                actors[i]=actor;
-                if(i<game.team.Length) Bind(i);
+                Transform root;
+                var data=i<10?mercenaryData:slimeData;
+                if(i<10) root=crew[i];
                 else {
+                    int slot=i-10;
+                    // Unity's missing-component sentinel does not trigger C# null coalescing.
+                    root=enemyRoots!=null && slot<enemyRoots.Length ? enemyRoots[slot] : null;
+                    if(root) data=null;
+                    else {
+                        var enemy=new GameObject("Enemy "+(slot+1));
+                        if(!data) enemy.AddComponent<SpriteRenderer>();
+                        root=enemy.transform;
+                    }
+                    beasts[slot]=root;
+                }
+                var actor=actors[i]=new ActorVisual(root,data,i>=10);
+                if(i<game.team.Length) Bind(i);
+                else if(!actor.IsSpine){
                     int cell=i>=10?i-6:0;
                     for(int f=0;f<6;f++) frames[i,f]=cells[cell,f];
-                    actor.sprite=frames[i,0];
+                    actor.SetFrame(frames[i,0]);
                 }
                 var shadow=new GameObject("Footprint").AddComponent<SpriteRenderer>();
                 shadow.transform.SetParent(root,false);
-                if(i==10) shadow.transform.localPosition=Vector3.up*.12f;
-                shadow.transform.localScale=new Vector3(1.55f,.34f,1);
+                if(i==10 && !actor.IsSpine) shadow.transform.localPosition=Vector3.up*.12f;
+                shadow.transform.localScale=i>=10 && actor.Rig!=null ? new Vector3(1.82f,.3f,1) : new Vector3(1.36f,.27f,1);
                 shadow.sprite=ellipse;
                 shadows[i]=shadow;
                 if(i>=10) root.gameObject.SetActive(false);
@@ -119,10 +181,10 @@ namespace JohnsWarriors.Presentation
         {
             var infection=game.team[i].infection;
             var a=actors[i];
-            if(!staging) a.color=Color.white;
-            if(infection==Blight.타락한존재) a.color*=new Color(.39f,.34f,.43f);
+            if(!staging) a.SetTint(Color.white);
+            if(infection==Blight.타락한존재) a.SetTint(a.Tint*new Color(.39f,.34f,.43f));
             if(infection==Blight.마염존속){
-                a.color*=new Color(.95f,.68f,1);
+                a.SetTint(a.Tint*new Color(.95f,.68f,1));
                 if(!flames[i]){
                     var f=flames[i]=new GameObject("Mana flame").AddComponent<SpriteRenderer>();
                     f.transform.SetParent(crew[i],false);
@@ -146,9 +208,10 @@ namespace JohnsWarriors.Presentation
             scenery.transform.position=Vector3.forward+Vector3.up*(staging?(6*scale-size)*.5f:0);
             for(int i=0;i<actors.Length;i++){
                 var a=actors[i];
-                if(!a.gameObject.activeSelf) continue;
-                int order=500-Mathf.RoundToInt(a.transform.position.y*80);
-                a.sortingOrder=order;
+                if(!a.Root.gameObject.activeSelf) continue;
+                int order=500-Mathf.RoundToInt(a.Root.position.y*80);
+                a.Rig?.Speed((game.pauses & ~Pause.Combat)==Pause.None ? clock.speed : 0);
+                a.SetOrder(order);
                 if(i<game.team.Length) Tint(i,order);
                 shadows[i].sortingOrder=-1000;
                 shadows[i].color=selected==i && !staging?new Color(1,.76f,.19f,.95f):new Color(.08f,.025f,.09f,.75f);

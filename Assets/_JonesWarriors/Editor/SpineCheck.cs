@@ -6,17 +6,19 @@ namespace JohnsWarriors.Editor
 {
     public static class SpineCheck
     {
-        [MenuItem("Johns Warriors/Spine/런타임 재생 검사")]
-        public static void Run()
-        {
-            // An attachment-free test skeleton keeps the check independent of character art.
-            var json=new TextAsset(@"{
+        internal static TextAsset TestJson() => new TextAsset(@"{
                 ""skeleton"":{""hash"":""JW-test"",""spine"":""4.3.00""},
                 ""bones"":[{""name"":""root""}],
                 ""animations"":{""walk"":{""bones"":{""root"":{
                     ""translate"":[{""x"":0},{""time"":1,""x"":100}]
                 }}}}
             }"){name="JW-SpineCheck"};
+
+        [MenuItem("Johns Warriors/Spine/런타임 재생 검사")]
+        public static void Run()
+        {
+            // An attachment-free test skeleton keeps the check independent of character art.
+            var json=TestJson();
             SkeletonDataAsset data=null;
             var actor=new GameObject("Spine check"){hideFlags=HideFlags.HideAndDontSave};
             try {
