@@ -36,6 +36,8 @@ namespace JohnsWarriors.Presentation
         public GameObject headquarters, battle, decision, selection, pause;
         public Text time, selected, notice, resources, summary, mapHelp, prompt;
         public Text[] rooms;
+        public Text[] speech;
+        public RectTransform[] tails;
         public Button[] speeds, tabs;
         public GameObject drawer, options;
         public Button manage, menu, details, signs;

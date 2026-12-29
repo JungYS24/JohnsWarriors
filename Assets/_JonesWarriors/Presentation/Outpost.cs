@@ -71,7 +71,7 @@ namespace JohnsWarriors.Presentation
             }
             if(!Playing) game.Advance(Time.deltaTime, slotSeconds);
             for(int i=0;i<game.team.Length;i++) Bind(i);
-            if(ShowBattle()) return;
+            if(ShowBattle()){ Chatter(); UpdateFaces(true); return; }
             MapInput();
             for(int i=0;i<crew.Length;i++){
                 var unit=crew[i];
@@ -86,6 +86,8 @@ namespace JohnsWarriors.Presentation
                 unit.position=new Vector3(x,(i<5?-1:1)*(clock.elapsed<slotSeconds/4?1.5f:-1.5f)-.7f,0);
             }
             displayed=game;
+            Chatter();
+            UpdateFaces(false);
         }
 
         void CaptureView(string name)

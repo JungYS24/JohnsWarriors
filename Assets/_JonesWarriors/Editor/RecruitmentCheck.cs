@@ -8,6 +8,24 @@ static class RecruitmentCheck
 {
     public static void Run(string path)
     {
+        var leisure=new SimulationRunner(916);
+        leisure.clock.completed=3;
+        var names=new HashSet<string>();
+        foreach(var style in "용감 소심 낙천 냉정 탐욕 성실 태만 유쾌 고집 활발 괴짜 호전".Split(' ')){
+            leisure.team[0].personality=style;
+            leisure.Plan();
+            names.Add(leisure.Pastime(0));
+            if(leisure.bookings.Count!=0 || leisure.team[0].partner>=0 &&
+               leisure.team[leisure.team[0].partner].partner!=0) throw new Exception("free time pairing");
+        }
+        leisure.restOrder[0]=true;
+        leisure.Plan();
+        if(names.Count!=12 || leisure.team[0].activity!=Activity.Rest) throw new Exception("free time priorities");
+        leisure.party[1]=true;
+        leisure.escortDue=9;
+        leisure.Plan();
+        if(leisure.team[1].partner!=-1 || leisure.team[1].activity!=Activity.Wait) throw new Exception("away");
+        Debug.Log("JW FREE TIME PASS | 12 personalities, rest, away");
         var rng=new System.Random(614);
         var pairs=new HashSet<string>();
         var careers=new HashSet<Job>();

@@ -67,6 +67,33 @@ public static class UISceneBuilder
             EditorUtility.SetDirty(ui);
         }
         if(!ui.manage) Compact(ui);
+        if(ui.speech==null || ui.speech.Length==0){
+            var layer=Fill(ui.headquarters.transform,"자율 대화");
+            layer.SetAsFirstSibling();
+            ui.speech=new Text[3];
+            ui.tails=new RectTransform[3];
+            var paper=new Color(1,.953f,.829f,.98f);
+            var bottom=new Vector2(.5f,0);
+            for(int i=0;i<3;i++){
+                var card=At(layer,"말풍선 "+(i+1),Vector2.zero,190+i*230,174,190,32);
+                card.pivot=bottom;
+                var image=Paint(card,paper,false);
+                image.sprite=AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+                image.type=Image.Type.Sliced;
+                var shadow=card.gameObject.AddComponent<Shadow>();
+                shadow.effectDistance=new Vector2(0,-2);
+                var tail=ui.tails[i]=At(card,"꼬리",bottom,0,1,10,10);
+                tail.pivot=Mid;
+                tail.localRotation=Quaternion.Euler(0,0,45);
+                Paint(tail,paper,false);
+                var label=ui.speech[i]=Label(Fill(card,"대사",3),"첫 파견 기억나?");
+                label.color=Dark;
+                label.resizeTextForBestFit=true;
+                label.resizeTextMinSize=12; label.resizeTextMaxSize=15;
+                card.gameObject.SetActive(false);
+            }
+            EditorUtility.SetDirty(ui);
+        }
         var so=new SerializedObject(host);
         so.FindProperty("ui").objectReferenceValue=ui;
         so.ApplyModifiedProperties();

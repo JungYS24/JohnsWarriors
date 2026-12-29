@@ -63,6 +63,127 @@ namespace JohnsWarriors.Presentation
             if(!valid) UnityEngine.Application.Quit(1);
         }
 
+        IEnumerator CheckFaces()
+        {
+            var rig=actors[0].Rig;
+            var face=rig.Face;
+            var m=game.team[0];
+            var other=game.team[1];
+            var state=(m.activity,m.partner,other.activity,other.partner,clock.elapsed);
+            var positions=(crew[0].position,crew[1].position,routes[0].seat,routes[1].seat);
+            int speed=clock.speed;
+            clock.speed=0;
+            bool blink=false,look=false;
+            face.Reset(m);
+            for(int n=0;n<360;n++){
+                face.Tick(1f/60,false,false,false);
+                blink|=face.Closed;
+                look|=face.Looking;
+            }
+            bool valid=blink && look && rig.Matches(m);
+            m.activity=other.activity=Activity.Talk;
+            m.partner=1; other.partner=0;
+            crew[0].position=routes[0].seat=new Vector3(6,Deck(2),0);
+            crew[1].position=routes[1].seat=new Vector3(8,Deck(2),0);
+            clock.elapsed=.1f;
+            valid &= Speaker(0) && !Speaker(1);
+            face.Tick(.1f,false,Speaker(0),false);
+            valid &= face.Talking;
+            clock.elapsed=3.1f;
+            valid &= Speaker(1) && !Speaker(0);
+            face.Tick(.1f,false,false,false);
+            valid &= !face.Talking;
+            (m.activity,m.partner,other.activity,other.partner,clock.elapsed)=state;
+            (crew[0].position,crew[1].position,routes[0].seat,routes[1].seat)=positions;
+            magnification=4;
+            focus=crew[0].position+Vector3.up;
+            face.Reset(m);
+            for(int n=0;n<22;n++) face.Tick(1f/60,true,false,false);
+            valid &= face.Sleep==1;
+            yield return Snapshot("face-sleepy");
+            face.Tick(.1f,true,false,true);
+            yield return Snapshot("face-surprise");
+            valid &= face.Surprise==1 && face.Talking;
+            for(int n=0;n<48;n++) face.Tick(1f/60,true,false,false);
+            valid &= face.Sleep==1 && face.Surprise==0 && !face.Talking;
+            face.Tick(.4f,false,false,false);
+            valid &= face.Sleep==0 && rig.Matches(m);
+            face.Reset(m);
+            face.Tick(.1f,false,true,false);
+            yield return Snapshot("face-talk");
+            face.Reset(m);
+            valid &= !face.Talking && !face.Closed && rig.Matches(m);
+            Debug.Log($"JW FACE blink={blink} gaze={look} talk, pause and recovery={valid}");
+            ResetView();
+            clock.speed=speed;
+            faceCheckPassed=valid;
+        }
+        bool faceCheckPassed;
+
+        IEnumerator CheckChatter()
+        {
+            game=new SimulationRunner(715);
+            clock.completed=3;
+            clock.speed=0;
+            clock.elapsed=.55;
+            selected=-1;
+            manageOpen=false;
+            string[] styles={"유쾌","냉정","성실","소심","탐욕"};
+            for(int i=0;i<5;i++){
+                game.team[i].personality=styles[i];
+                game.team[i].friendId=null;
+            }
+            game.team[0].friendId=game.team[1].id;
+            game.team[1].friendId=game.team[0].id;
+            game.Plan();
+            ResetView();
+            yield return Snapshot("chat-wide");
+            bool valid=game.team[0].partner==1 && bubbleCount==1 && speaking[0] &&
+                Exchange(0,1)=="첫 파견 기억나?" && !ui.speech[0].raycastTarget;
+            magnification=1.55f;
+            focus=new Vector2(6,1);
+            clock.elapsed=3.1;
+            yield return Snapshot("chat-reply");
+            valid &= BubbleLimit==2 && bubbleCount<=2 && speaking[1] && !speaking[0];
+            magnification=2.25f;
+            focus=crew[1].position+Vector3.up;
+            yield return Snapshot("chat-close");
+            valid &= BubbleLimit==3 && bubbleCount<=3 && bubbleCount>0;
+            game.arrears[0]=15;
+            valid &= Exchange(0,1).Contains("급여");
+            game.arrears[0]=0;
+            game.relations.affinity[1]=-30;
+            valid &= Exchange(1,0).Contains("일 얘기");
+            menuOpen=true;
+            yield return null;
+            valid &= bubbleCount==0;
+            menuOpen=false;
+            ResetView();
+            game=new SimulationRunner(715);
+            clock.completed=3;
+            clock.speed=0;
+            clock.elapsed=2.44;
+            string[] practice={"용감","호전","탐욕","태만","소심"};
+            for(int i=0;i<5;i++) game.team[i].personality=practice[i];
+            game.Plan();
+            for(int limit=1;limit<=3;limit++){
+                magnification=1+(limit-1)*.5f;
+                focus=new Vector2(-7,1.13f);
+                yield return Snapshot("chat-limit"+limit);
+                Debug.Log($"JW BUBBLES {limit} displayed={bubbleCount}");
+                valid &= bubbleCount==limit;
+            }
+            valid &= game.team[0].partner==1 && game.team[1].partner==0;
+            clock.elapsed=.35;
+            clock.speed=1;
+            yield return Snapshot("chat-practice");
+            valid &= actors[1].Rig.Clip.StartsWith("Atteck_");
+            ResetView();
+            Debug.Log("JW CHAT zoom, friends, replies, arrears, conflict "+valid);
+            chatterPassed=valid;
+        }
+        bool chatterPassed;
+
         IEnumerator CheckLayout()
         {
             UnityEngine.Application.runInBackground=true;
@@ -177,6 +298,10 @@ namespace JohnsWarriors.Presentation
             magnification=2.5f;
             focus=crew[0].position;
             yield return Snapshot("zoom");
+            yield return CheckFaces();
+            ok &= faceCheckPassed;
+            yield return CheckChatter();
+            ok &= chatterPassed;
             magnification=1;
             tab=0;
             game=new SimulationRunner(20261222);

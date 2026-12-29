@@ -206,7 +206,7 @@ namespace JohnsWarriors.Presentation
             Visible(ui.selection,HasSelection);
             if(HasSelection){
                 var m=game.team[selected];
-                Write(ui.summary,$"#{selected+1} {m.DisplayName}   {Jobs[(int)m.job]}   {Tasks[(int)m.activity]}   경험 {m.xp}\nHP {m.hp}/{m.maxHp}   REN {m.ren}/{m.maxRen}   피로 {m.fatigue}   허기 {m.hunger}");
+                Write(ui.summary,$"#{selected+1} {m.DisplayName}   {Jobs[(int)m.job]}   {TaskName(selected)}   경험 {m.xp}\nHP {m.hp}/{m.maxHp}   REN {m.ren}/{m.maxRen}   피로 {m.fatigue}   허기 {m.hunger}");
                 Visible(ui.treatment,CanAssign && m.hp<m.maxHp);
                 Caption(ui.treatment,m.treatment?"치료 취소":"치료 예약");
             }
@@ -239,7 +239,7 @@ namespace JohnsWarriors.Presentation
                 Visible(b.roster[i],show);
                 if(!show) continue;
                 var m=game.team[i];
-                string task=game.Away(i)?"파견 중":Tasks[(int)m.activity];
+                string task=game.Away(i)?"파견 중":TaskName(i);
                 if(m.partner>=0) task+=" #"+(m.partner+1);
                 Caption(b.roster[i],$"#{i+1} {m.DisplayName}  {task}  신뢰 {game.relations.trust[i]}");
             }

@@ -12,6 +12,7 @@ namespace JohnsWarriors.Presentation
         readonly MeshRenderer mesh;
         readonly bool slime;
         public readonly ClassWeapon Weapon;
+        public readonly MercenaryFace Face;
         readonly float scale;
         public Color Tint { get; private set; }=Color.white;
         public string Clip => animation.AnimationState.GetTrack(0)?.Animation.Name;
@@ -32,7 +33,10 @@ namespace JohnsWarriors.Presentation
             child.transform.SetParent(anchor,false);
             child.transform.localPosition=Vector3.up*(-skeleton.Data.Y*asset.scale*scale);
             FaceLeft(enemy);
-            if(!enemy) Weapon=new ClassWeapon(skeleton,animation);
+            if(!enemy){
+                Weapon=new ClassWeapon(skeleton,animation);
+                Face=new MercenaryFace(skeleton);
+            }
 
             Loop("Idle");
         }
@@ -52,6 +56,7 @@ namespace JohnsWarriors.Presentation
         public void Dress(MercenaryState member)
         {
             if(slime || member.name==Recruitment.Protagonist) return;
+            Face.Reset(member);
             Weapon.Equip(member.job);
             string race=member.race;
             Color hair=Rgb(member.hairRgb);

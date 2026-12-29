@@ -59,6 +59,10 @@ namespace JohnsWarriors.Presentation
             int floor=Floor(m.activity);
             float spacing=Mathf.Min(1.79f,RoomSpan/Mathf.Max(1,count-1));
             var seat=new Vector3(Center(m.activity)+(rank-(count-1)*.5f)*spacing,Deck(floor),0);
+            if(game.clock.Slot==4 && game.Pastime(i)=="순찰"){
+                float stride=Mathf.PingPong((float)clock.elapsed*.38f,2)-1;
+                seat.x+=stride*Mathf.Min(2.7f,spacing*.4f+(count==1?2:0));
+            }
             var unit=crew[i];
             if(displayed!=game || !route.present){
                 route.floor=displayed==game?0:floor;
@@ -80,6 +84,16 @@ namespace JohnsWarriors.Presentation
             if(next.x!=start.x) actors[i].FaceLeft(next.x<start.x);
             else if(next==start && m.partner>=0) actors[i].FaceLeft(i>m.partner);
             unit.position=Vector3.MoveTowards(start,next,Time.deltaTime*clock.speed*3.6f);
+            if(clock.Slot==4 && m.activity==Activity.Train && actors[i].Rig!=null &&
+               unit.position==seat && (m.partner<0 || Seated(m.partner)) &&
+               (m.partner>=0 || m.personality=="용감")){
+                // Reuse the class pose only. Practice must never call the encounter resolver.
+                float swing=Mathf.Repeat((float)clock.elapsed+(i<m.partner?1.8f:0),3.6f);
+                if(swing<1.1f){
+                    actors[i].Rig.Attack((int)(clock.elapsed/3.6)+i,swing/1.1f,false);
+                    return;
+                }
+            }
             Walk(i,Vector3.Distance(start,unit.position));
         }
 
@@ -134,7 +148,10 @@ namespace JohnsWarriors.Presentation
                 enabledInput && !over?Input.mouseScrollDelta.y:0,mouse,
                 enabledInput && !over && (Input.GetMouseButton(1)||Input.GetMouseButton(2)));
             if(enabledInput && !over && Input.GetMouseButtonDown(0))
+            {
                 SelectAt(view.ScreenPointToRay(mouse));
+                if(HasSelection) actors[selected].Rig?.Face?.Startle();
+            }
         }
 
         void HouseLabels()
