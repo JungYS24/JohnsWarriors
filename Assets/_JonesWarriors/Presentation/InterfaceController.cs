@@ -179,6 +179,9 @@ namespace JohnsWarriors.Presentation
             bool decision=!fighting && game.pending.Count>0;
             bool atBase=!smoke && !fighting && !decision;
             CompactView(atBase,fighting);
+            UpdatePalette(atBase);
+            ui.manage.interactable=ui.menu.interactable=!editing;
+            foreach(var speedButton in ui.speeds)speedButton.interactable=!editing;
             Visible(ui.headquarters,atBase);
             Visible(ui.battle,!smoke && fighting);
             Visible(ui.decision,!smoke && decision);

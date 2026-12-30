@@ -68,6 +68,7 @@ namespace JohnsWarriors.Presentation
 
         void OnDestroy()
         {
+            ReleaseVillage();
             if(canyon) Destroy(canyon.gameObject);
             foreach(var icon in cues) if(icon) Destroy(icon);
         }

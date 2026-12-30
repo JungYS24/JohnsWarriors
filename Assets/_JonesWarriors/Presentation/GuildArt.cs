@@ -109,7 +109,7 @@ namespace JohnsWarriors.Presentation
         {
             ui.ResolveFonts();
             korean=ui.time.font;
-            camp=Backdrop(campArt,MapTall);
+            InitRooms();
             ruins=Backdrop(ruinsArt);
             pass=Backdrop(passArt);
             scenery.sprite=camp;
@@ -207,11 +207,13 @@ namespace JohnsWarriors.Presentation
             scenery.transform.localScale=Vector3.one*scale;
             // Anchor the arena floor when a wide screen crops the sky.
             scenery.transform.position=Vector3.forward+Vector3.up*(staging?(6*scale-size)*.5f:0);
+            scenery.color=Color.white;
+            DrawVillage();
             for(int i=0;i<actors.Length;i++){
                 var a=actors[i];
                 if(!a.Root.gameObject.activeSelf) continue;
                 int order=500-Mathf.RoundToInt(a.Root.position.y*80);
-                a.Rig?.Speed((game.pauses & ~Pause.Combat)==Pause.None ? clock.speed : 0);
+                a.Rig?.Speed(!editing && (game.pauses & ~Pause.Combat)==Pause.None ? clock.speed : 0);
                 a.SetOrder(order);
                 if(i<game.team.Length) Tint(i,order);
                 shadows[i].sortingOrder=-1000;

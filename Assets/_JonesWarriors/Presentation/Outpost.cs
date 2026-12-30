@@ -64,6 +64,15 @@ namespace JohnsWarriors.Presentation
 
         void Update()
         {
+            SyncRooms();
+            if(Input.GetKeyDown(KeyCode.B) && !menuOpen && !manageOpen && !smoke) ToggleDecor();
+            if(editing){
+                if(Input.GetKeyDown(KeyCode.Escape)){
+                    if(tool!=-1 || moving!=null)Choose(-1);else ToggleDecor();
+                }
+                MapInput();
+                return;
+            }
             OverlayInput();
             if(stopAfterBattle && !game.InCombat && !Playing){
                 stopAfterBattle=false;
@@ -111,6 +120,9 @@ namespace JohnsWarriors.Presentation
 
         System.Collections.IEnumerator Start()
         {
+            if(System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwRooms")){
+                yield return CheckRooms();yield break;
+            }
             if(System.Array.Exists(System.Environment.GetCommandLineArgs(), a=>a=="-jwLayout")){
                 yield return CheckLayout();
                 yield break;

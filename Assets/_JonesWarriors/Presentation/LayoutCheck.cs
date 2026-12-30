@@ -83,8 +83,8 @@ namespace JohnsWarriors.Presentation
             bool valid=blink && look && rig.Matches(m);
             m.activity=other.activity=Activity.Talk;
             m.partner=1; other.partner=0;
-            crew[0].position=routes[0].seat=new Vector3(6,Deck(2),0);
-            crew[1].position=routes[1].seat=new Vector3(8,Deck(2),0);
+            crew[0].position=routes[0].seat=new Vector3(6,Ground,0);
+            crew[1].position=routes[1].seat=new Vector3(8,Ground,0);
             clock.elapsed=.1f;
             valid &= Speaker(0) && !Speaker(1);
             face.Tick(.1f,false,Speaker(0),false);
@@ -258,36 +258,30 @@ namespace JohnsWarriors.Presentation
                 Debug.Log($"JW UI {Screen.width}x{Screen.height} ok={ok} {UiWidth:F1} {UiHeight:F1}");
             }
             clock.speed=1;
-            ok &= scenery.sprite==camp && camp.texture==campArt;
-            ok &= Floor(Activity.Eat)==0 && Floor(Activity.Wait)==0 && Floor(Activity.Train)==1 &&
-                Floor(Activity.Treat)==1 && Floor(Activity.Rest)==2 && Floor(Activity.Talk)==2;
+            ok &= scenery.sprite==camp && camp.texture==kit.sky;
+            Expand(1,0);
+            Current.role=(int)Activity.Rest;
             game.team[0].activity=Activity.Rest;
-            bool stepA=false,stepB=false,hall=false,stairs=false;
+            bool entered=false,walked=false;
             Time.captureFramerate=60;
-            for(int n=0;n<650;n++){
+            for(int n=0;n<440;n++){
                 yield return null;
-                stepA|=actors[0].Rig?.Clip=="Walk";
-                stepB|=actors[0].Rig?.Clip=="Walk" && actors[0].Rig.Time>.15f;
-                var pos=crew[0].position;
-                hall |= Mathf.Abs(pos.x)<.01f && pos.y==Deck(1);
-                if(routes[0].flight>=0) ok &= Mathf.Abs(pos.x)<.01f;
-                if(!stairs && routes[0].flight==2 && pos.y>.3f){
-                    stairs=true;
-                    yield return Snapshot("walk");
+                walked|=actors[0].Rig?.Clip=="Walk";
+                if(!entered && routes[0].transit>0){
+                    entered=true;
                     game.pauses=Pause.User;
                     var stopped=crew[0].position;
-                    yield return null;
+                    yield return Snapshot("portal");
                     ok &= stopped==crew[0].position;
                     game.pauses=Pause.None;
                 }
             }
-            Debug.Log($"JW stride {stepA} {stepB}");
-            Debug.Log($"JW route hall={hall} stairs={stairs} end={crew[0].position} prior={ok}");
-            ok &= hall && stairs && stepA && stepB && routes[0].floor==2 && crew[0].position.x==Center(Activity.Rest);
+            ok &= entered && walked && routes[0].floor==1 && Seated(0);
             game.team[0].activity=Activity.Treat;
-            for(int n=0;n<480;n++) yield return null;
-            ok &= routes[0].floor==1 && crew[0].position==new Vector3(Center(Activity.Treat),Deck(1),0);
-            Debug.Log($"JW clinic {crew[0].position} valid={ok}");
+            for(int i=0;i<405;i++)yield return null;
+            ok &= routes[0].floor==0 && Seated(0);
+            plan.cells.RemoveAt(1);activeCell=0;
+            RebuildRooms();
             Time.captureFramerate=0;
             var center=MapCenter*UiScale;
             Navigate(Vector2.zero,0,4,center,true);
