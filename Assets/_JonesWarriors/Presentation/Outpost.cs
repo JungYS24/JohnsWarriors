@@ -139,6 +139,16 @@ namespace JohnsWarriors.Presentation
                 yield return null;
                 yield return null;
                 CaptureView("battle");
+                if(System.Array.Exists(System.Environment.GetCommandLineArgs(),a=>a=="-jwLapis")){
+                    valid &= canyon && canyon.Ready && !scenery.enabled;
+                    clock.speed=0;
+                    Time.captureFramerate=20;
+                    for(int n=0;n<140;n++){
+                        yield return null;
+                        CaptureView($"lapis-{n:D3}");
+                    }
+                    Time.captureFramerate=60;
+                }
                 yield return null;
                 valid &= scenery.sprite==pass && game.region==0 && staging && beasts[0].gameObject.activeSelf;
                 game.clock.speed=3;

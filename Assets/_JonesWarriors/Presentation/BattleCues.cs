@@ -31,7 +31,7 @@ namespace JohnsWarriors.Presentation
             var a=actions[beatIndex];
             if(a.actor>=10 || actors[a.actor].Rig==null) return;
             var w=actors[a.actor].Rig.Weapon;
-            float t=phase/Beat;
+            float t=CueProgress;
             bool support=a.damage<=0;
             int icon=support ? (a.damage<0?5:4) : w.Role switch {
                 Job.Archer=>1,Job.Bard=>2,Job.Mage=>3,_=>0
@@ -68,6 +68,7 @@ namespace JohnsWarriors.Presentation
 
         void OnDestroy()
         {
+            if(canyon) Destroy(canyon.gameObject);
             foreach(var icon in cues) if(icon) Destroy(icon);
         }
     }

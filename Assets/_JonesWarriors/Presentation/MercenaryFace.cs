@@ -142,7 +142,7 @@ namespace JohnsWarriors.Presentation
                 var m=game.team[i];
                 bool tired=!battle && (m.fatigue>=70 || (m.activity==Activity.Rest && Seated(i)));
                 bool hit=battle && Playing && actions[beatIndex].target==i &&
-                    actions[beatIndex].damage>0 && phase>=Contact*Beat;
+                    actions[beatIndex].damage>0 && phase>=CurrentAttack.strike;
                 face.Tick(Time.deltaTime*clock.speed,tired,!battle && (speaking[i] || Speaker(i)),hit);
             }
         }

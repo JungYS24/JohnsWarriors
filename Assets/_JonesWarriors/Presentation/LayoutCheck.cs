@@ -43,13 +43,13 @@ namespace JohnsWarriors.Presentation
                 member.job=job;
                 rig.Dress(member);
                 actions[beatIndex]=(id,10,1,health[10]);
-                phase=Beat*(job==Job.Dealer || job==Job.Tank?.39f:.28f);
+                phase=CurrentAttack.strike*(job==Job.Dealer || job==Job.Tank?1.03f:.8f);
                 yield return Snapshot("weapon-"+job);
                 valid &= rig.Visible && rig.Weapon.CorrectRegion && rig.Matches(member) && rig.Weapon.Equipped==expected[(int)job] &&
                     cue && cue.enabled && (rig.Clip=="Atteck_1" || rig.Clip=="Atteck_2");
                 if(job==Job.Tank || job==Job.Bard){
                     actions[beatIndex]=(id,6,job==Job.Bard?-1:0,health[6]);
-                    phase=Beat*.46f;
+                    phase=CurrentAttack.strike+.1f;
                     yield return Snapshot("support-"+job);
                     valid &= cue.enabled && cue.sprite==cues[job==Job.Bard?5:4];
                 }
@@ -342,7 +342,7 @@ namespace JohnsWarriors.Presentation
             int hit=actions.FindIndex(a=>a.damage>0);
             if(hit<0){ UnityEngine.Application.Quit(1); yield break; }
             beatIndex=hit;
-            phase=Beat*.55f;
+            phase=CurrentAttack.strike+.12f;
             foreach(var size in new[]{new Vector2Int(1280,720),new Vector2Int(1024,768),new Vector2Int(1366,768),new Vector2Int(1920,1080)}){
                 Screen.SetResolution(size.x,size.y,false);
                 for(int k=0;k<10;k++) yield return null;

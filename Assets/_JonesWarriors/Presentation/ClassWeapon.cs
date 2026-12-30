@@ -123,15 +123,16 @@ namespace JohnsWarriors.Presentation
         }
 
         public void Rest() => progress=-1;
-        public string Play(int sequence,float t,bool assist,out float sample)
+        public string AttackClip(int sequence,bool assist)
         {
-            progress=t;
-            support=assist;
             bool slash=Role==Job.Dealer ? sequence%2==0 : Role==Job.Archer || (Role==Job.Tank && !assist);
-            // Keyed strike peaks at 25/40 and 30/60 respectively.
-            float impact=slash?.625f:.5f;
-            sample=t<.36f ? impact*t/.36f : Mathf.Lerp(impact,1,(t-.36f)/.64f);
             return slash?"Atteck_1":"Atteck_2";
+        }
+
+        public void Play(float cueProgress,bool assist)
+        {
+            progress=cueProgress;
+            support=assist;
         }
     }
 }

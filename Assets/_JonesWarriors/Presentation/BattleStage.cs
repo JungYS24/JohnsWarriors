@@ -20,7 +20,35 @@ namespace JohnsWarriors.Presentation
         static readonly string[] Places={"라쿨러스","아르칸달","헤이븐"};
         static readonly string[] Contracts={"상단 호송","사무소 물자 회수","초급 마물 조사"};
 
-        const float Beat=.56f;
+        const float SpineFps=30f;
+        // Only procedural effects use the legacy normalized contact point.
+        static float StrikeTime(string clip,float duration) => clip switch {
+            "Atteck_1"=>25f/SpineFps,
+            "Atteck_2"=>30f/SpineFps,
+            _=>Contact*duration
+        };
+
+        static float CueAt(float seconds,float strike,float duration) =>
+            seconds<strike ? Contact*seconds/strike :
+                Mathf.Lerp(Contact,1,Mathf.InverseLerp(strike,duration,seconds));
+
+        (string clip,float duration,float strike) CurrentAttack {
+            get {
+                var a=actions[beatIndex];
+                var rig=actors[a.actor].Rig;
+                if(rig==null) return (null,.56f,Contact*.56f);
+                string clip=rig.AttackClip(game.rounds+a.actor,a.damage<=0);
+                float duration=rig.Duration(clip);
+                return (clip,duration,StrikeTime(clip,duration));
+            }
+        }
+
+        float CueProgress {
+            get {
+                var attack=CurrentAttack;
+                return CueAt(phase,attack.strike,attack.duration);
+            }
+        }
         readonly System.Collections.Generic.List<(int actor,int target,int damage,int hp)> actions=new();
         readonly int[] shownHp=new int[12];
         SimulationRunner playback;
@@ -47,7 +75,7 @@ namespace JohnsWarriors.Presentation
             actor.SetTint(Color.white);
             if(Playing){
                 var action=actions[beatIndex];
-                float t=phase/Beat;
+                float t=CueProgress;
                 if(id==action.actor){
                     frame=t<Contact?3:t<.82f?4:0;
                     pos=Approach(id,pos,t,facing);
@@ -62,7 +90,7 @@ namespace JohnsWarriors.Presentation
             }
             if(actor.Rig!=null){
                 if(Playing && id==actions[beatIndex].actor)
-                    actor.Rig.Attack(game.rounds+id,phase/Beat,actions[beatIndex].damage<=0);
+                    actor.Rig.Attack(CurrentAttack.clip,phase,CueProgress,actions[beatIndex].damage<=0);
                 else actor.Rig.Loop("Idle");
                 if(frame==5) actor.SetTint(new Color(1,.62f,.62f));
             } else actor.SetFrame(frames[index,frame]);
@@ -102,10 +130,10 @@ namespace JohnsWarriors.Presentation
             }
             if((game.pauses & ~Pause.Combat)==Pause.None){
                 phase+=Time.deltaTime*clock.speed;
-                if(Playing && phase>=Beat){
+                while(Playing && phase>=CurrentAttack.duration){
+                    phase-=CurrentAttack.duration;
                     var done=actions[beatIndex++];
                     shownHp[done.target]=done.hp;
-                    phase=0;
                 }
                 if(!Playing && phase>=.65f && game.InCombat) BeginRound();
             }

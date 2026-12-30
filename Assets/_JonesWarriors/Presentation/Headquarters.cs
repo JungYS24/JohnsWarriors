@@ -88,9 +88,13 @@ namespace JohnsWarriors.Presentation
                unit.position==seat && (m.partner<0 || Seated(m.partner)) &&
                (m.partner>=0 || m.personality=="용감")){
                 // Reuse the class pose only. Practice must never call the encounter resolver.
-                float swing=Mathf.Repeat((float)clock.elapsed+(i<m.partner?1.8f:0),3.6f);
-                if(swing<1.1f){
-                    actors[i].Rig.Attack((int)(clock.elapsed/3.6)+i,swing/1.1f,false);
+                float practiceTime=(float)clock.elapsed+(i<m.partner?1.8f:0);
+                float swing=Mathf.Repeat(practiceTime,3.6f);
+                var rig=actors[i].Rig;
+                string clip=rig.AttackClip(Mathf.FloorToInt(practiceTime/3.6f)+i,false);
+                float duration=rig.Duration(clip);
+                if(swing<duration){
+                    rig.Attack(clip,swing,CueAt(swing,StrikeTime(clip,duration),duration),false);
                     return;
                 }
             }

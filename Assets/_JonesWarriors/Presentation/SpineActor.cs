@@ -106,15 +106,20 @@ namespace JohnsWarriors.Presentation
             entry.MixDuration=.06f;
         }
 
-        public void Attack(int sequence,float progress,bool support)
+        public string AttackClip(int sequence,bool support) =>
+            slime?"Attack_1":Weapon.AttackClip(sequence,support);
+
+        public float Duration(string clip) => skeleton.Data.FindAnimation(clip).Duration;
+
+        // Spine exports key times in seconds. Only the game clock scales playback.
+        public void Attack(string name,float seconds,float cueProgress,bool support)
         {
-            // Keep the artist's spelling and align each attack with the simulation beat.
-            string name=slime?"Attack_1":Weapon.Play(sequence,progress,support,out progress);
+            Weapon?.Play(cueProgress,support);
             var state=animation.AnimationState;
             var entry=Clip==name?state.GetTrack(0):state.SetAnimation(0,name,false);
             entry.MixDuration=0;
             entry.TimeScale=0;
-            entry.TrackTime=entry.Animation.Duration*Mathf.Clamp01(progress);
+            entry.TrackTime=Mathf.Clamp(seconds,0,entry.Animation.Duration);
             animation.Update(0);
         }
     }

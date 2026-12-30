@@ -201,6 +201,7 @@ namespace JohnsWarriors.Presentation
         {
             RefreshUI();
             scenery.sprite=staging?BattleArt:camp;
+            UpdateCanyon();
             float size=view.orthographicSize;
             float scale=staging?Mathf.Max(size/6,2*size*view.aspect/scenery.sprite.bounds.size.x):1;
             scenery.transform.localScale=Vector3.one*scale;
