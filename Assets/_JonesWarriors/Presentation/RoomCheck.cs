@@ -70,6 +70,38 @@ namespace JohnsWarriors.Presentation {
         yield return null;yield return null;
         ok &= !recovered && plan.cells.Count==5 && placed.Count==22 && plan.cells[0].wall==1 && plan.cells[0].floor==2;
         Debug.Log($"ROOMS test={ok} travel={gate} count={placed.Count} loaded={plan.cells.Count}");
+        clock.speed=0;
+        game.headquarters=new RoomPlan();SyncRooms();ToggleDecor();
+        yield return null;
+        for(int page=1;page<=2;page++){
+            ok &= Press(pagesDecor[page]);
+            yield return null;
+            int offset=page==1?FirstNormal:FirstCrystal;
+            for(int i=0;i<SecondNames.Length;i++){
+                int k=offset+i;
+                ok &= Press(picks[k]) && tool==k;
+                Furnish(k,0);Choose(-1);
+            }
+        }
+        SaveService.Save(file,game);
+        game=SaveService.Load(file,out recovered);
+        SyncRooms();
+        ok &= !recovered && placed.Count==46;
+        for(int i=0;i<46;i++)ok &= Current.items[i].kind==FirstNormal+i;
+        Debug.Log($"P2 test={ok} restored={placed.Count}");
+        for(int page=1;page<=2;page++){
+            game.headquarters=new RoomPlan();SyncRooms();ResetView();
+            SwitchDecor(page);
+            int k=page==1?FirstNormal:FirstCrystal;
+            Furnish(k,-2.93f);Furnish(k+19,-.65f);Furnish(k+21,1.68f);
+            Furnish(k+20,-.57f,1.4f);Furnish(k+22,3.44f,1.55f);
+            ui.canvas.renderMode=RenderMode.ScreenSpaceCamera;
+            ui.canvas.worldCamera=view;ui.canvas.planeDistance=2;
+            yield return null;yield return null;
+            Canvas.ForceUpdateCanvases();
+            CaptureView(page==1?"yellow-normal":"yellow-crystal");
+            ui.canvas.renderMode=mode;
+        }
         Application.Quit(ok?0:1);
     }
  }

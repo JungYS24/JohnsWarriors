@@ -9,7 +9,12 @@ namespace JohnsWarriors.Presentation
         static readonly string[] PropNames={"나무 침대","원형 탁자","긴 식탁","의자","주방 화덕","의뢰 게시판","모집 게시판","집무 책상","작전 지도","용병단 휘장","허수아비","과녁","무기대","환자 침대","정화 제단","출입문","창문","장식 계단","수정 등불","황동 전등"};
         GameObject toolbar;
         Button editButton,roomName;
-        Button[] picks=new Button[20];
+        const int FirstNormal=20, FirstCrystal=43;
+        static readonly string[] SecondNames={"2층 침대","침낭","옷장","사물함","세면대","긴 벤치","대형 솥","조리대","맥주통","식량 상자","단장 의자","책장",
+            "금고","갑옷대","모루","제련 화로","숫돌","훈련 수정","약품장","연금술대","샹들리에","벽난로","벽 깃발"};
+        static string ItemName(int k)=>k<FirstNormal?PropNames[k]:SecondNames[k>=FirstCrystal?k-FirstCrystal:k-FirstNormal];
+        readonly Button[] picks=new Button[FirstCrystal+SecondNames.Length];
+        readonly Button[] pagesDecor=new Button[3];
         Text hint;
         int activeCell,tool=-1;
         bool editing;
@@ -39,12 +44,20 @@ namespace JohnsWarriors.Presentation
             toolbar=panel.gameObject;
             var rect=panel.rectTransform;rect.SetParent(canvas,false);
             rect.anchorMin=rect.anchorMax=rect.pivot=new Vector2(.5f,0);
-            rect.sizeDelta=new Vector2(1016,164);rect.anchoredPosition=new Vector2(0,8);
+            rect.sizeDelta=new Vector2(1016,174);rect.anchoredPosition=new Vector2(0,8);
             panel.color=new Color(.065f,.045f,.114f,.98f);
-            for(int i=0;i<20;i++){
-                int k=i;
-                picks[i]=Add(rect,PropNames[i],10+i%10*100,48-i/10*40,96,()=>Choose(k));
+            string[] labels={"기본 소품","2순위 일반","2순위 침식"};
+            for(int i=0;i<labels.Length;i++){
+                int page=i;
+                pagesDecor[i]=Add(rect,labels[i],10+i*116,130,112,()=>SwitchDecor(page));
             }
+            for(int i=0;i<picks.Length;i++){
+                int k=i, columnCount=i<FirstNormal?10:12;
+                int slotInPage=i<FirstNormal?i:i>=FirstCrystal?i-FirstCrystal:i-FirstNormal;
+                float stride=996f/columnCount;
+                picks[i]=Add(rect,ItemName(i),10+slotInPage%columnCount*stride,48-slotInPage/columnCount*40,stride-4,()=>Choose(k));
+            }
+            SwitchDecor(0);
             roomName=Add(rect,"방 용도",10,89,155,()=>{
                 Current.role=(Current.role+1)%6;
             });
@@ -63,13 +76,20 @@ namespace JohnsWarriors.Presentation
             hint=Instantiate(ui.time,rect,false);
             var hr=hint.rectTransform;
             hr.anchorMin=hr.anchorMax=hr.pivot=Vector2.zero;
-            hr.anchoredPosition=new Vector2(10,126);hr.sizeDelta=new Vector2(990,35);
+            hr.anchoredPosition=new Vector2(367,130);hr.sizeDelta=new Vector2(638,35);
             hint.fontSize=16;hint.alignment=TextAnchor.MiddleLeft;hint.color=new Color(1,.86f,.6f);
             toolbar.SetActive(false);
         }
+        void SwitchDecor(int page){
+            Choose(-1);
+            for(int i=0;i<picks.Length;i++)
+                Visible(picks[i],page==(i<FirstNormal?0:i<FirstCrystal?1:2));
+            for(int i=0;i<pagesDecor.Length;i++)
+                pagesDecor[i].image.color=i==page?new Color(.46f,.26f,.70f):ui.manage.image.color;
+        }
         void Choose(int k){
             CancelMove();tool=k;
-            for(int i=0;i<20;i++)picks[i].image.color=i==k?new Color(.45f,.27f,.72f):ui.manage.image.color;
+            for(int i=0;i<picks.Length;i++)picks[i].image.color=i==k?new Color(.45f,.27f,.72f):ui.manage.image.color;
         }
         void ToggleDecor(){
             if(staging||game.InCombat||Playing||game.pending.Count!=0)return;
@@ -90,8 +110,8 @@ namespace JohnsWarriors.Presentation
             Caption(editButton,editing?"배치 완료":"꾸미기  B");
             if(!editing)return;
             Caption(roomName,$"{activeCell+1}번 · {Rooms[Current.role]}  ›");
-            string action=tool==-1?"가구를 드래그":tool==-2?"회수할 가구 클릭":PropNames[tool]+" 설치";
-            hint.text=$"{action}    ·    빈칸 클릭으로 방 선택    ·    + 방향으로 방 추가    ·    우클릭 이동 / 휠 확대    ·    Esc 선택 해제";
+            string action=tool==-1?"가구를 드래그":tool==-2?"회수할 가구 클릭":ItemName(tool)+" 설치";
+            hint.text=$"{action}    ·    방 클릭 후 확장    ·    우클릭 이동 / 휠 확대    ·    Esc 해제";
         }
         void Expand(int dx,int dy){
             Choose(-1);
@@ -114,6 +134,7 @@ namespace JohnsWarriors.Presentation
             Vector3 local=point-Origin(i);
             local.x=Mathf.Clamp(local.x,-4.22f-box.min.x*scale,(WallItem(item.kind)?4.22f:2.74f)-box.max.x*scale);
             local.y=WallItem(item.kind)?Mathf.Clamp(local.y,-1.55f-box.min.y*scale,1.58f-box.max.y*scale):Ground+.12f;
+            if(Chandelier(item.kind))local.y=1.59f-box.max.y*scale;
             return new Vector3(local.x,local.y);
         }
         void Place(int i,int kind,Vector3 point){

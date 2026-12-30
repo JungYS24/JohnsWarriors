@@ -20,7 +20,8 @@ namespace JohnsWarriors.Presentation
         Vector2 leftBottom,rightTop;
         Vector3 Origin(int i)=>new(plan.cells[i].x*StepX,plan.cells[i].y*StepY,0);
         Vector3 Gate(int i)=>Origin(i)+new Vector3(3.38f,Ground);
-        static bool WallItem(int k)=>k==9 || k==16 || k==18 || k==19;
+        static bool Chandelier(int k)=>k==FirstNormal+20 || k==FirstCrystal+20;
+        static bool WallItem(int k)=>k==9 || k==16 || k==18 || k==19 || Chandelier(k) || k==FirstNormal+22 || k==FirstCrystal+22;
 
         void InitRooms(){
             kit=Resources.Load<RoomKit>("RoomKit");
@@ -119,7 +120,9 @@ namespace JohnsWarriors.Presentation
                 light.sharedMaterial=kit.pulse;
                 obj.AddComponent<SortingGroup>();
             }else{
-                obj=Instantiate(kit.props[item.kind],shells[index].transform,false);
+                int k=item.kind;
+                var prefab=k<FirstNormal?kit.props[k]:k<FirstCrystal?kit.normalP2[k-FirstNormal]:kit.crystalP2[k-FirstCrystal];
+                obj=Instantiate(prefab,shells[index].transform,false);
                 obj.transform.localScale=Vector3.one*.91f;
             }
             obj.GetComponent<SortingGroup>().sortingOrder=WallItem(item.kind)?-1600:-1400;
