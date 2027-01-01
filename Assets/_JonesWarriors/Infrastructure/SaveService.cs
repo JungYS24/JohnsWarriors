@@ -39,7 +39,7 @@ namespace JohnsWarriors.Infrastructure
                 }
             }
             int n=s.team?.Length??0;
-            if(n<5 || n>10 || s.arrears?.Length!=n || s.nextReview?.Length!=n ||
+            if(n<1 || n>10 || s.arrears?.Length!=n || s.nextReview?.Length!=n ||
                s.restOrder?.Length!=n || s.nextHelp?.Length!=n*n || s.lastConflict?.Length!=n*n ||
                s.followUp?.Length!=n*n || s.posted?.Length!=3) throw new InvalidDataException();
             if(!json.Contains("\"profile\""))

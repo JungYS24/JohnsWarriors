@@ -85,11 +85,13 @@ namespace JohnsWarriors.Domain
         public MercenaryState[] team;
         public int recruitmentSeed;
 
-        public SimulationRunner():this(Guid.NewGuid().GetHashCode()|1) {}
-        public SimulationRunner(int seed)
+        public SimulationRunner():this(Guid.NewGuid().GetHashCode()|1,true) {}
+        public SimulationRunner(int seed):this(seed,false) {}
+
+        SimulationRunner(int seed,bool solo)
         {
             recruitmentSeed=seed;
-            team=new MercenaryState[5];
+            team=new MercenaryState[solo?1:5];
             // Seed zero is reserved for pre-v5 save defaults and historical regression fixtures.
             if(seed==0){
                 for(int i=0;i<team.Length;i++){
@@ -102,6 +104,19 @@ namespace JohnsWarriors.Domain
             var rng=new Random(seed);
             var taken=new System.Collections.Generic.HashSet<string>();
             for(int i=0;i<team.Length;i++) team[i]=Recruitment.Roll(rng,i,taken);
+            if(solo){
+                left=new bool[1];
+                party=new[]{true};
+                restOrder=new bool[1];
+                nextReview=new int[1];
+                arrears=new int[1];
+                relations.trust=new[]{50};
+                relations.affinity=new int[1];
+                nextHelp=new int[1];
+                lastConflict=new int[1];
+                followUp=new int[1];
+                return;
+            }
             int first=rng.Next(5);
             Link(first,(first+1+rng.Next(4))%5);
         }

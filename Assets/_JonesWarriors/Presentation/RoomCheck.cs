@@ -11,6 +11,20 @@ namespace JohnsWarriors.Presentation {
         yield return null;yield return null;
         bool ok=plan.cells.Count==1 && placed.Count==0;
         CaptureView("empty");
+        ok &= game.Staff==1 && game.team.Length==1 && System.Array.FindAll(crew,t=>t.gameObject.activeSelf).Length==1;
+        string solo=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.consoleLogPath),"solo-test.json");
+        for(int n=1;n<=4;n++){
+            SaveService.Save(solo,game);
+            game=SaveService.Load(solo,out bool backup);
+            SyncRooms();
+            ok &= !backup && game.Staff==n && plan.cells.Count==1 && game.Hire(0);
+            yield return null;
+        }
+        Debug.Log($"SOLO test={ok} hiredTo={game.Staff}");
+        game=new SimulationRunner(20261222){interactive=true};
+        clock.speed=0;
+        SyncRooms();
+        yield return null;
         ok &= Press(editButton) && editing;
         yield return null;
         ok &= Press(picks[19]) && tool==19;
